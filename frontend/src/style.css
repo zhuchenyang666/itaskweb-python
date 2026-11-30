@@ -1,7 +1,15 @@
 :root {
-  font-family:"Segoe UI","Microsoft YaHei",sans-serif;
-  color:#183c2b;
-  background:#fff;
+  --ink:#23382c;
+  --muted:#526659;
+  --sage:#3e6650;
+  --sage-dark:#2e513d;
+  --sage-soft:#e2ebdf;
+  --canvas:#f2f5ee;
+  --surface:#fcfdf9;
+  --line:#d9e2d7;
+  font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;
+  color:var(--ink);
+  background:var(--canvas);
   font-synthesis:none;
   text-rendering:optimizeLegibility;
   -webkit-font-smoothing:antialiased;
@@ -13,8 +21,10 @@
   box-sizing:border-box
 }
 body {
-  margin:0
+  margin:0;
+  accent-color:var(--sage)
 }
+::selection { background:#d4e5cd;color:#23382c }
 button,input {
   font:inherit
 }
@@ -29,8 +39,8 @@ button:disabled {
   opacity:.55
 }
 button:focus-visible,a:focus-visible {
-  outline:3px solid #64b98a;
-  outline-offset:4px
+  outline:2px solid #568362;
+  outline-offset:3px
 }
 a {
   color:inherit;
@@ -44,7 +54,7 @@ h1,h2 {
   line-height:1.35
 }
 footer,.field-help,.auth-note {
-  color:#77877f;
+  color:var(--muted);
   font-size:13px
 }
 .auth-layout {
@@ -53,7 +63,9 @@ footer,.field-help,.auth-note {
   grid-template-columns:47% 53%
 }
 .brand-panel {
-  background:linear-gradient(145deg,#f0faf3,#e4f4ea);
+  background:
+    linear-gradient(180deg,#e1ebdc 45%,#e1ebdcdf 60%,#e1ebdc12 81%,#e1ebdc 98%),
+    url('./assets/itime-office-team.jpg') 85% bottom / auto 54% no-repeat #e1ebdc;
   padding:44px 11%;
   display:flex;
   flex-direction:column;
@@ -81,25 +93,19 @@ footer,.field-help,.auth-note {
 .brand-copy {
   padding:70px 0 100px
 }
-.eyebrow {
-  font-size:13px;
-  color:#48765b;
-  letter-spacing:.12em;
-  font-weight:600
-}
 .brand-copy h1 {
   font-size:clamp(32px,3.1vw,48px);
   margin:22px 0
 }
 .brand-copy>p {
-  color:#647e6d;
+  color:#375342;
   line-height:1.95
 }
 .brand-features {
   display:flex;
   gap:23px;
   margin-top:38px;
-  color:#477055;
+  color:#314b38;
   font-size:13px
 }
 .brand-features span+span {
@@ -107,6 +113,7 @@ footer,.field-help,.auth-note {
   padding-left:23px
 }
 .auth-content {
+  background:var(--surface);
   padding:40px 10%;
   display:flex;
   flex-direction:column;
@@ -124,7 +131,7 @@ footer,.field-help,.auth-note {
   margin:10px 0
 }
 .subtitle {
-  color:#7a887f;
+  color:var(--muted);
   font-size:14px
 }
 form {
@@ -148,7 +155,7 @@ input {
   transition:border-color .15s
 }
 input::placeholder {
-  color:#a1aba5;
+  color:#617468;
   font-size:14px
 }
 input:focus {
@@ -163,15 +170,15 @@ input:disabled {
   font-size:12px
 }
 .primary {
-  background:#206d37;
-  border-color:#206d37;
+  background:var(--sage);
+  border-color:var(--sage);
   color:white;
-  border-radius:6px;
+  border-radius:8px;
   padding:11px 24px;
   font-weight:600
 }
 .primary:hover:not(:disabled) {
-  background:#15562a
+  background:var(--sage-dark)
 }
 .submit {
   width:100%;
@@ -219,33 +226,53 @@ input:disabled {
   min-height:100svh
 }
 .sidebar {
-  width:180px;
+  position:sticky;
+  top:0;
+  align-self:flex-start;
+  height:100svh;
+  height:100dvh;
+  overflow-y:auto;
+  width:196px;
   flex-shrink:0;
-  padding:30px 22px;
-  background:linear-gradient(#edf9f1,#f7fbf8);
+  padding:25px 14px 18px;
+  border-right:1px solid #ffffff18;
+  background:
+    linear-gradient(180deg,#324f41 29%,#243f33 55%,#243f336e 100%),
+    url('./assets/itime-office-sidebar.jpg') 68% bottom / cover no-repeat #243f33;
+  color:#f2f7f0;
+  scrollbar-color:#a2b7a5 #243f33;
   display:flex;
   flex-direction:column
 }
+.sidebar .brand { padding:0 8px;gap:10px;font-size:23px;line-height:1.15 }
+.sidebar .brand img { width:38px;height:38px }
+.sidebar .brand small { display:block;margin-top:4px;color:#d6e7d7;font-size:11px;font-weight:500;letter-spacing:.06em }
 .sidebar nav {
   display:grid;
-  gap:10px;
-  margin-top:60px
+  gap:5px;
+  margin:26px 0;
+  padding-top:17px;
+  border-top:1px solid #f0f7ef38
 }
 .sidebar nav a {
-  cursor:default;
-  text-align:left;
-  padding:13px 15px;
-  border-radius:5px
+  display:flex;
+  align-items:center;
+  gap:11px;
+  min-height:45px;
+  padding:8px 12px;
+  border-radius:9px;
+  font-size:14px;
+  white-space:nowrap
 }
+.sidebar nav svg { flex:none;color:#d6e7d7 }
+.sidebar nav a:hover { background:#ffffff17;color:#fff }
 .sidebar nav a.active {
-  background:#dff1e3;
-  color:#20572f;
+  background:#ccdfca;
+  color:#1f3f2f;
   font-weight:600
 }
-.sidebar small {
-  display:block;
-  font-size:11px
-}
+.sidebar nav a.active svg { color:inherit }
+.sidebar :is(a,button):focus-visible { outline-color:#d5ebd4 }
 .profile {
   margin-top:auto;
   border-top:1px solid #d8e7dc;
@@ -263,25 +290,61 @@ input:disabled {
 .workspace-content {
   flex:1;
   min-width:0;
-  padding:24px 42px
-}
-.workspace-content header {
   display:flex;
-  justify-content:flex-end;
+  flex-direction:column;
+  gap:16px;
+  padding:20px 24px 28px
+}
+.workspace-header {
+  --header-image-width:min(100%,650px);
+  --header-image-y:50%;
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  flex:none;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  min-height:110px;
+  padding:19px 22px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:#e8efe3
+}
+.workspace-header[data-page='/overview'] {
+  --header-image-width:min(100%,760px);
+  --header-image-y:35%;
+  min-height:174px;
+  padding:28px
+}
+.workspace-header-photo,.workspace-header::before {
+  position:absolute;
+  inset:0 0 0 auto;
+  width:var(--header-image-width);
+  height:100%;
+  pointer-events:none
+}
+.workspace-header-photo { z-index:-2;object-fit:cover;object-position:right var(--header-image-y) }
+.workspace-header::before { content:"";z-index:-1;background:linear-gradient(90deg,#e8efe3,#e8efe3d4 28%,transparent 62%) }
+.workspace-actions {
+  position:absolute;
+  top:12px;
+  right:14px;
+  display:flex;
   align-items:center;
-  gap:24px;
-  margin-bottom:35px
+  gap:8px
 }
+.workspace-actions .text-button,.role-badge { background:#f8faf4;color:#335540;border:1px solid #cadbc9;border-radius:7px }
+.workspace-actions .text-button { padding:5px 10px;font-size:13px }
 .workspace-content h1 {
-  font-size:34px;
-  margin-bottom:10px
+  font-size:clamp(25px,3vw,33px);
+  letter-spacing:-.025em
 }
+.workspace-header .subtitle { margin-top:5px }
 .role-badge {
   font-size:12px;
-  color:#326c42;
-  background:#e9f5ec;
-  padding:3px 14px;
-  border-radius:20px
+  padding:4px 9px;
+  white-space:nowrap
 }
 .password-notice {
   margin-top:30px;
@@ -307,16 +370,17 @@ input:disabled {
   color:#7a887f;
   font-size:14px
 }
-.password-form {
-  max-width:430px
-}
+.workspace .password-form,.workspace .profile-form { width:min(100%,500px);margin:0;padding:22px;border:1px solid var(--line);border-radius:14px;background:var(--surface) }
 @media(max-width:800px) {
   .auth-layout {
     grid-template-columns:1fr
   }
   .brand-panel {
     padding:25px 7%;
-    gap:24px
+    gap:24px;
+    background:
+      linear-gradient(90deg,#e7eee3 22%,#e7eee3dc 51%,#e7eee350 100%),
+      url('./assets/itime-office-team.jpg') right 33% / cover no-repeat #e1ebdc
   }
   .brand-copy {
     padding:20px 0
@@ -326,9 +390,6 @@ input:disabled {
   }
   .brand-copy>p,.brand-panel footer,.brand-features {
     display:none
-  }
-  .brand-copy .eyebrow {
-    font-size:12px
   }
   .auth-content {
     padding:10px 7% 60px
@@ -345,27 +406,14 @@ input:disabled {
     width:155px;
     padding:25px 14px
   }
-  .sidebar .brand {
-    font-size:23px;
-    gap:8px
-  }
   .sidebar nav a {
-    padding:12px 9px
+    padding:8px
   }
   .workspace-content {
     padding:20px
   }
-  .workspace-content h1 {
-    font-size:28px
-  }
-  .workspace-content header {
-    gap:10px
-  }
   .password-notice button {
     margin-left:0
-  }
-  .workspace-content .role-badge {
-    display:none
   }
 }
 @media(prefers-reduced-motion:reduce) {
@@ -374,13 +422,7 @@ input:disabled {
   }
 }
 
-:root{font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;text-rendering:optimizeLegibility} .workspace{font-size:15px}.workspace input,.workspace select,.workspace textarea{font-size:14px}.workspace .subtitle{color:#5a6f61}.sidebar{padding:28px 14px}.sidebar nav{margin-top:45px}.sidebar .brand{font-size:25px}.sidebar nav a{font-size:15px}
-
-/* 表格自然撑开页面，统一使用浏览器纵向滚动。 */
-.workspace-content{display:flex;flex-direction:column;padding:18px 28px 14px}
-.workspace-content>header,.workspace-content>h1,.workspace-content>.subtitle{flex-shrink:0}
-.workspace-content header{margin-bottom:18px}
-.workspace-content h1{font-size:30px}
+.workspace input,.workspace select,.workspace textarea{font-size:14px}
 *{scrollbar-width:thin;scrollbar-color:#79ad8c #edf5ef}
 *::-webkit-scrollbar{width:9px;height:9px}
 *::-webkit-scrollbar-track{background:#edf5ef;border-radius:8px}
@@ -388,11 +430,6 @@ input:disabled {
 *::-webkit-scrollbar-thumb:hover{background:#367c50}
 *::-webkit-scrollbar-corner{background:#edf5ef}
 input[type=checkbox],input[type=radio]{accent-color:#287646}
-@media(max-width:800px){.workspace-content{padding:16px}}
-
-.sidebar{border-right:1px solid #b8d5c2}
-
-.sidebar{position:sticky;top:0;align-self:flex-start;height:100svh;height:100dvh;overflow-y:auto}
 
 .cancel-button{background:#fde7e4;border:1px solid #f1c1ba;color:#b33529;border-radius:6px;padding:10px 20px;font-weight:600}
 .cancel-button:hover:not(:disabled){background:#f8d4ce;border-color:#e6a59a}

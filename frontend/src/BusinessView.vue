@@ -407,12 +407,18 @@ onMounted(async () => {
       </tr><tr v-if="!rows.length"><td :colspan="user.role === 'admin' ? 11 : 10" class="empty-row">{{ busy ? '正在加载…' : '暂无符合条件的工时记录' }}</td></tr></tbody></table></div>
     </template>
     <template v-else-if="page === '首页总览' && user.role === 'admin'">
-      <div class="filters"><label>统计年份<input v-model.number="statsFilters.year" type="number" min="1900" max="2100" /></label><label class="checkbox"><input v-model="statsFilters.showInactive" type="checkbox" />显示停用人员</label><p class="subtitle">与年度 XLSX 使用相同数据和统计口径</p></div>
+      <div class="filters overview-filters"><label>统计年份<input v-model.number="statsFilters.year" type="number" min="1900" max="2100" /></label><label class="checkbox"><input v-model="statsFilters.showInactive" type="checkbox" />显示停用人员</label><p class="subtitle">与年度 XLSX 使用相同数据和统计口径</p></div>
       <template v-if="stats">
-        <p class="field-help">饱和度：低于80%为黄色，80%–100%为绿色，高于100%为红色。年假计入实际工时，不计入项目投入和有效代码行。</p>
+        <dl class="overview-totals" aria-label="年度统计摘要">
+          <div><dt>实际工时</dt><dd>{{ stats.totalHours.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }} <small>小时</small></dd></div>
+          <div><dt>统计人数</dt><dd>{{ stats.peopleCount.toLocaleString('zh-CN') }} <small>人</small></dd></div>
+          <div><dt>项目数量</dt><dd>{{ stats.projectCount.toLocaleString('zh-CN') }} <small>个</small></dd></div>
+          <div><dt>有效代码行</dt><dd>{{ stats.totalCodeLines.toLocaleString('zh-CN') }} <small>行</small></dd></div>
+        </dl>
+        <p class="field-help overview-note">饱和度：低于80%为黄色，80%–100%为绿色，高于100%为红色。年假计入实际工时，不计入项目投入和有效代码行。</p>
         <div class="charts-grid">
-          <StatChart title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
-          <StatChart title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
+          <StatChart class="overview-trend" title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
+          <StatChart class="overview-task-share" title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
           <StatChart title="月度实际工时" :rows="stats.teamMonthly" label="month" value="actualHours" kind="bar" unit="小时" />
           <StatChart title="项目投入工时（不含年假）" :rows="stats.projects" label="project" value="hours" kind="bar" unit="小时" />
           <StatChart title="个人年度饱和度" :rows="stats.personalYearly" label="person" value="saturation" kind="bar" unit="%" />
@@ -475,10 +481,10 @@ onMounted(async () => {
 .filters button{height:40px}
 .checkbox{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:40px;font-weight:500}
 .checkbox input{width:16px;height:16px;margin:0;accent-color:#287646}
-.summary{background:#edf7ef;padding:10px 14px;font-weight:600}
+.summary{background:var(--sage-soft);border-radius:10px;padding:10px 14px;font-weight:600}
 .summary-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.table-scroll{overflow-x:auto;border:1px solid #dfe7e1;margin-top:8px}
-table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
+.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px;background:var(--surface)}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 .records-scroll{width:100%;min-width:0;overflow-x:auto}
 .records-table{table-layout:fixed;min-width:1470px}
 .users-table{table-layout:fixed;min-width:840px}
@@ -496,17 +502,17 @@ th,td{padding:8px 12px;border-right:1px solid #e2e9e4;border-bottom:1px solid #e
 .export-options #export-year{width:120px}
 .export-options .checkbox input{width:16px;height:16px}
 .filter-error{color:#b33529;font-size:14px}
-th{background:#194a2b;color:#fff;font-weight:500;white-space:nowrap;position:sticky;top:0;z-index:2;height:40px}
+th{background:var(--sage-dark);color:#fff;font-weight:500;white-space:nowrap;position:sticky;top:0;z-index:2;height:40px}
 td:not(.actions,.empty-row){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr{background:#fff;transition:background .12s}
-tbody tr:nth-child(even){background:#f4f8f5}
-tbody tr:hover{background:#e4f2e9}
+tbody tr:nth-child(even){background:#f5f8f1}
+tbody tr:hover{background:#e8f0e5}
 tbody tr.inactive{background:#fff4ce}
 tbody tr.inactive:hover{background:#ffebb0}
 .serial{position:sticky;left:0;width:52px;min-width:52px;max-width:52px;text-align:center;background:inherit;z-index:1;padding:8px 6px}
-th.serial{background:#194a2b;z-index:3}
+th.serial{background:var(--sage-dark);z-index:3}
 .selection-cell{position:sticky;left:0;width:40px;text-align:center;background:inherit;z-index:1;padding:8px}
-th.selection-cell{background:#194a2b;z-index:3}
+th.selection-cell{background:var(--sage-dark);z-index:3}
 .selection-cell input{width:16px;height:16px;margin:auto;cursor:pointer;accent-color:#287646}
 .selection-cell input:disabled{cursor:default}
 .records-table .serial,.users-table .serial{left:40px}
@@ -514,7 +520,7 @@ th.selection-cell{background:#194a2b;z-index:3}
 td .text-button{background:#e0f1e5;color:#206b38;border-radius:5px;padding:4px 9px;margin:1px;font-size:13px}
 td .text-button.danger{background:#fde7e4;color:#b33529;margin-left:5px}
 .text-button:hover{text-decoration:none;filter:brightness(.96)}
-.empty-row{text-align:center;padding:26px;color:#73877b}
+.empty-row{text-align:center;padding:26px;color:var(--muted)}
 .pagination{align-self:stretch;display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0 0;flex:0 0 auto;font-size:14px}
 .pagination label,.pagination form{display:flex;align-items:center;gap:7px;margin:0}
 .pagination :deep(.theme-select){width:86px}
@@ -530,10 +536,24 @@ td .text-button.danger{background:#fde7e4;color:#b33529;margin-left:5px}
 :deep(.theme-dialog) h2{font-size:21px}
 .confirmation-message{margin:22px 0;line-height:1.8}
 .confirmation-actions{display:flex;justify-content:flex-end;gap:12px}
-.charts-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 36px}
+.overview-filters{align-items:center;gap:10px 18px;margin:0 0 14px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.overview-filters label{display:flex;align-items:center;gap:9px}
+.overview-filters .subtitle{margin-left:auto}
+.overview-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-variant-numeric:tabular-nums}
+.overview-totals>div{min-width:0;padding:13px 17px}
+.overview-totals>div+div{border-inline-start:1px solid var(--line)}
+.overview-totals dt{color:var(--muted);font-size:13px;font-weight:600}
+.overview-totals dd{margin:2px 0 0;font-size:clamp(19px,2.25vw,29px);line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+.overview-totals small{color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
+.overview-note{margin:10px 0}
+.charts-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.charts-grid>*{grid-column:span 6}
+.charts-grid>.overview-trend{grid-column:span 7}
+.charts-grid>.overview-task-share{grid-column:span 5}
+.overview-task-share :deep(.bars){max-height:265px}
 .month-control{display:flex;align-items:center;gap:8px;margin:0;font-size:13px}.month-control :deep(.theme-select){width:90px}.month-control :deep(.select-trigger){height:34px;padding:5px 9px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@media(max-width:1000px){.charts-grid{grid-template-columns:1fr}}
+@media(max-width:950px){.charts-grid{grid-template-columns:minmax(0,1fr)}.charts-grid>*,.charts-grid>.overview-trend,.charts-grid>.overview-task-share{grid-column:auto}}
 @media(max-width:600px){.form-grid{grid-template-columns:1fr}.filters .keyword{flex-basis:100%}.pagination{justify-content:flex-start}}
 
 .settings-form{max-width:650px;margin:20px 0 32px}.settings-form h2,.settings-heading{font-size:20px}.settings-form button{margin-top:18px}
