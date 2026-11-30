@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 import test_auth
 from app.settings import data_root, ROOT, load_settings
 from app.mock import seed_mock
-from app.models import WorkRecord
+from app.models import LoginSession, WorkRecord
 
 class BusinessTests(unittest.TestCase):
     setUp = test_auth.AuthTests.setUp
@@ -276,6 +276,30 @@ class BusinessTests(unittest.TestCase):
             self.assertTrue(any(r[1].month == 10 for r in rows))
             self.assertTrue(any(r[4] == "不匹配关键词" for r in rows))
         self.assertEqual(self.client.get("/api/export?year=2026&month=2&day=31").status_code,200)
+
+    def test_delete_user_removes_sessions_and_all_years_without_reusing_id(self):
+        self.assertEqual(self.register('Worker02').status_code, 201)
+        self.assertEqual(self.register().status_code, 201)
+        target = self.login().json()
+        path = f'/api/users/{target["id"]}/permanent'
+        self.assertEqual(self.client.delete(path).status_code, 403)
+        for work_date in ('2025-12-31', '2026-11-04'):
+            self.assertEqual(self.client.post('/api/records', json=dict(self.entry(), work_date=work_date)).status_code, 201)
+        admin = TestClient(self.app)
+        self.addCleanup(admin.close)
+        admin_user = admin.post('/api/auth/login', json={'username': 'admin', 'password': '123456'}).json()
+        self.assertEqual(admin.delete(f'/api/users/{admin_user["id"]}/permanent').status_code, 400)
+        other = next(u for u in admin.get('/api/users').json() if u['name'] == 'Worker02')
+        self.assertEqual(admin.post('/api/records', json=dict(self.entry(), user_id=other['id'])).status_code, 201)
+        self.assertEqual(admin.delete(path).status_code, 204)
+        self.assertEqual(admin.delete(path).status_code, 404)
+        self.assertEqual([r['user_id'] for r in admin.get('/api/records').json()['items']], [other['id']])
+        self.assertEqual(self.client.get('/api/auth/me').status_code, 401)
+        with Session(self.database.accounts) as db:
+            self.assertIsNone(db.scalar(select(LoginSession).where(LoginSession.user_id == target['id'])))
+        self.assertEqual(self.login().status_code, 401)
+        self.assertEqual(self.register().status_code, 201)
+        self.assertGreater(self.login().json()['id'], target['id'])
 
     def test_reenable_user_keeps_password_history_and_revokes_old_session(self):
         self.register(); self.login()

@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 
 from .auth import current_user, get_db, public_user
-from .models import User, LoginSession, WorkRecord, TaskType, GeneralSettings
+from .models import User, UserIdFloor, LoginSession, WorkRecord, TaskType, GeneralSettings
 from .security import hash_password
 from .excel_export import build_export_workbook, ExportValidationError, parse_payload, calculate_statistics
 
@@ -76,6 +76,27 @@ def disable_user(user_id: int, _: User=Depends(admin), db: Session=Depends(get_d
     db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
     db.commit()
 
+@router.delete("/users/{user_id}/permanent", status_code=204)
+def delete_user(user_id: int, request: Request, _: User=Depends(admin), db: Session=Depends(get_db)):
+    database = request.app.state.database
+    with database.lock:
+        target = ordinary_user(db, user_id)
+        floor = db.get(UserIdFloor, 1)
+        if floor is None:
+            db.add(UserIdFloor(id=1, last_deleted_id=user_id))
+        else:
+            floor.last_deleted_id = max(floor.last_deleted_id, user_id)
+        db.execute(delete(LoginSession).where(LoginSession.user_id == user_id))
+        db.delete(target)
+        db.flush()
+        # shortcut: 年度库逐个提交，提交中断时账号仍保留供重试；需要跨文件崩溃回滚时统一存储。
+        with ExitStack() as transactions:
+            for engine in database.years.values():
+                records = transactions.enter_context(engine.begin())
+                records.execute(delete(WorkRecord).where(WorkRecord.user_id == user_id))
+        db.commit()
+
+
 @router.post("/users/{user_id}/enable", status_code=204)
 def enable_user(user_id: int, _: User=Depends(admin), db: Session=Depends(get_db)):
     target = ordinary_user(db, user_id)
@@ -121,7 +142,7 @@ def values(body, user, accounts, previous=None):
     target_id = body.user_id if user.role == "admin" and body.user_id else user.id
     if user.role != "admin" and body.user_id not in (None, user.id):
         raise HTTPException(403, "不能为其他人填报")
-    target = accounts.get(User, target_id)
+    target = accounts.get(User, target_id, populate_existing=True)
     if not target:
         raise HTTPException(400, "填报人不存在")
     if target.role == "admin":
@@ -403,12 +424,14 @@ def record_filter_options(request: Request, field: Literal["name","project","tas
 
 @router.post("/records", status_code=201)
 def add_record(body: RecordInput, request: Request, user: User=Depends(current_user), accounts: Session=Depends(get_db)):
-    data = values(body, user, accounts)
-    with Session(request.app.state.database.year_engine(body.work_date.year)) as db:
-        record = WorkRecord(**data)
-        db.add(record)
-        db.commit()
-        return {"id": record.id, "year": body.work_date.year}
+    database = request.app.state.database
+    with database.lock:
+        data = values(body, user, accounts)
+        with Session(database.year_engine(body.work_date.year)) as db:
+            record = WorkRecord(**data)
+            db.add(record)
+            db.commit()
+            return {"id": record.id, "year": body.work_date.year}
 
 @router.get("/records/suggestions")
 def record_suggestions(request: Request, field: Literal["project", "description", "remark"],
@@ -445,6 +468,11 @@ def edit_record(year: int, record_id: int, body: RecordInput, request: Request,
     if not 1900 <= year <= 2100:
         raise HTTPException(422, "年份无效")
     database = request.app.state.database
+    with database.lock:
+        return save_record_edit(database, year, record_id, body, user, accounts)
+
+
+def save_record_edit(database, year, record_id, body, user, accounts):
     source = database.year_engine(year)
     with Session(source) as db:
         previous = owned(db.get(WorkRecord, record_id), user)

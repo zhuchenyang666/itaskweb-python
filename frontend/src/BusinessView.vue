@@ -68,9 +68,10 @@ const rows = ref([]), users = ref([]), taskTypes = ref([]), total = ref(0), hour
 const selected = ref([])
 const rowKey = row => props.page === '用户管理' || props.page === '通用设置' ? String(row.id) : row.work_date.slice(0,4)+'/'+row.id
 const selectableRows = computed(() => props.page === '用户管理'
-  ? userRows.value.filter(user => user.role !== 'admin' && user.is_active)
+  ? userRows.value.filter(user => user.role !== 'admin')
   : props.page === '通用设置' ? taskRows.value : props.page === '工时记录' ? rows.value : [])
 const selectedRows = computed(() => selectableRows.value.filter(row => selected.value.includes(rowKey(row))))
+const selectedActiveUsers = computed(() => selectedRows.value.filter(user => user.is_active))
 const allSelected = computed(() => selectableRows.value.length > 0 && selectedRows.value.length === selectableRows.value.length)
 function selectAll(checked) { selected.value = checked ? selectableRows.value.map(rowKey) : [] }
 watch(() => selectableRows.value.map(rowKey), keys => { selected.value = selected.value.filter(key => keys.includes(key)) })
@@ -255,21 +256,23 @@ async function remove(row) {
   await run(() => request('records/' + row.work_date.slice(0,4) + '/' + row.id, 'DELETE'), '工时已删除')
   if(!error.value) await load()
 }
-async function deleteSelected() {
-  const targets = [...selectedRows.value]
+async function deleteSelected(disableUsers = false) {
+  const targets = disableUsers ? selectedActiveUsers.value : selectedRows.value
   if(!targets.length || busy.value) return
   const page = props.page, isUsers = page === '用户管理', isTasks = page === '通用设置'
   const keys = targets.map(rowKey)
-  const prompt = isTasks ? '如果删除选中的 '+targets.length+' 项任务（'+targets.map(t => t.name).join('、')+'），则所有与这些任务相关的工时记录全都会被删除，确定要删除吗？' : isUsers
-    ? '确定批量停用选中的 '+targets.length+' 位用户？账号和历史工时将保留。'
+  const prompt = disableUsers ? '确定批量停用选中的 '+targets.length+' 个正常账号？账号和历史工时将保留。'
+    : isUsers ? '确定永久删除选中的 '+targets.length+' 个账号？这些账号的所有工时记录也会删除，无法恢复。'
+    : isTasks ? '如果删除选中的 '+targets.length+' 项任务（'+targets.map(t => t.name).join('、')+'），则所有与这些任务相关的工时记录全都会被删除，确定要删除吗？'
     : '确定删除选中的 '+targets.length+' 条工时记录？'
   if(!await ask(prompt)) return
+  const suffix = isUsers && !disableUsers ? '/permanent' : ''
   let deleted = 0, expired = false
   const failed = []
   await run(async () => {
     for(let index=0; index<targets.length; index++) {
       try {
-        await request((isUsers ? 'users/' : isTasks ? 'tasks/' : 'records/')+keys[index], 'DELETE')
+        await request((isUsers ? 'users/' : isTasks ? 'tasks/' : 'records/')+keys[index]+suffix, 'DELETE')
         deleted++
       } catch(e) {
         failed.push(keys[index])
@@ -280,19 +283,24 @@ async function deleteSelected() {
         }
       }
     }
-    if(deleted) statsCache.clear()
+    statsCache.clear()
     if(props.page === page) selected.value = failed
   })
   if(!expired) await load()
-  const action = isUsers ? '停用用户' : isTasks ? '删除任务及相关工时' : '删除记录'
+  const action = disableUsers ? '停用账号' : isUsers ? '删除账号及相关工时' : isTasks ? '删除任务及相关工时' : '删除记录'
   notify(failed.length ? '已'+action+' '+deleted+' 项，'+failed.length+' 项失败，可重试' : '已'+action+' '+deleted+' 项', failed.length ? 'error' : 'success')
 }
 async function userAction(target, action) {
-  const message = action === 'disable' ? '停用后该用户不能登录，历史工时仍保留。确定继续？' : action === 'enable' ? '确定启用该用户？启用后可使用原密码登录。' : '确定将密码重置为123456？该用户已有登录将失效。'
+  const [suffix, method, message, success] = {
+    disable: ['', 'DELETE', '停用后该用户不能登录，历史工时仍保留。确定继续？', '用户已停用'],
+    enable: ['/enable', 'POST', '确定启用该用户？启用后可使用原密码登录。', '用户已启用'],
+    reset: ['/reset-password', 'POST', '确定将密码重置为123456？该用户已有登录将失效。', '密码已重置为123456'],
+    delete: ['/permanent', 'DELETE', '确定永久删除账号“'+target.username+'”？该账号的所有工时记录也会删除，无法恢复。', '账号及相关工时已删除'],
+  }[action]
   if(!await ask(message)) return
   statsCache.clear()
-  await run(() => request('users/' + target.id + (action === 'disable' ? '' : action === 'enable' ? '/enable' : '/reset-password'), action === 'disable' ? 'DELETE' : 'POST'))
-  if(!error.value) { await load(); notice.value = action === 'disable' ? '用户已停用' : action === 'enable' ? '用户已启用' : '密码已重置为123456' }
+  await run(() => request('users/' + target.id + suffix, method), success)
+  if(!error.value) await load()
 }
 async function addUser() {
   await run(async () => { await request('users','POST',{username:newUsername.value,name:newName.value || undefined}); addingUser.value = false; newUsername.value = ''; newName.value = ''; notice.value = '用户已添加' })
@@ -356,7 +364,7 @@ onMounted(async () => {
       <h2 class="settings-heading">任务设置</h2>
       <p class="subtitle">删除任务会同时删除所有年份中关联的工时记录。</p>
       <div class="filters"><label class="keyword">关键词<input v-model="taskFilters.keyword" placeholder="搜索任务名称" /></label><button type="button" class="text-button" @click="taskFilters.keyword='';taskFilters.name='';taskSort.name='none';taskExcluded.name=[]">重置</button></div>
-      <div class="toolbar summary"><span>任务设置 · {{ filteredTasks.length }}条</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected">批量删除</button><button class="primary" :disabled="busy" @click="taskEditor = 'new'; taskName = ''">添加任务</button></div></div>
+      <div class="toolbar summary"><span>任务设置 · {{ filteredTasks.length }}条</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button class="primary" :disabled="busy" @click="taskEditor = 'new'; taskName = ''">添加任务</button></div></div>
       <div class="task-columns"><div v-for="(column,side) in taskColumns" :key="side" class="table-scroll"><table class="tasks-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col /><col style="width:130px" /></colgroup><thead><tr><th class="selection-cell"><input type="checkbox" :checked="column.length > 0 && column.every(t => selected.includes(String(t.id)))" :disabled="busy || !column.length" :aria-label="'全选'+(side ? '右' : '左')+'侧任务'" @change="selected=$event.target.checked ? [...new Set([...selected,...column.map(t => String(t.id))])] : selected.filter(id => !column.some(t => String(t.id) === id))" /></th><th class="serial">序号</th><th><div class="column-heading">任务名称<RecordColumnFilter field="name" label="任务名称" :filters="taskFilters" :sort="taskSort" :excluded="taskExcluded" :options="tasks.map(t => t.name)" /></div></th><th>操作</th></tr></thead>
         <tbody><tr v-for="(task,i) in column" :key="task.id"><td class="selection-cell"><input v-model="selected" type="checkbox" :value="String(task.id)" :disabled="busy" :aria-label="'选择任务'+task.name" /></td><td class="serial">{{ (taskFilters.pageNumber-1)*taskFilters.pageSize + side*Math.ceil(taskRows.length/2)+i+1 }}</td><td :title="task.name">{{ task.name }}</td><td class="actions"><button class="text-button" title="编辑" :disabled="busy" @click="taskEditor = task.id; taskName = task.name">编辑</button><button class="text-button danger" title="删除" :disabled="busy" @click="removeTask(task)">删除</button></td></tr></tbody>
       </table></div></div>
@@ -364,12 +372,12 @@ onMounted(async () => {
     <template v-else-if="page === '用户管理'">
       <p class="subtitle">停用用户会保留全部历史工时及账号。</p>
       <div class="filters"><label class="keyword">关键词<input id="user-search" v-model="userFilters.keyword" placeholder="账号、姓名、职位或状态" /></label><label class="checkbox"><input v-model="userFilters.showInactive" type="checkbox" />显示停用人员</label><button type="button" class="text-button" @click="reset">重置</button></div>
-      <div class="toolbar summary"><span>用户管理 · {{ filteredUsers.length }}位用户</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected">批量删除</button><button class="primary" :disabled="busy" @click="addingUser = true">添加用户</button></div></div>
-      <div class="table-scroll"><table class="users-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:30%" /><col /><col /><col /><col /><col style="width:190px" /></colgroup><thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页可停用用户" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th><th v-for="[field,label] in [['username','账号'],['name','姓名'],['position','职位'],['role','角色'],['status','状态']]" :key="field"><div class="column-heading">{{ label }}<RecordColumnFilter :field="field" :label="label" :filters="userColumns" :sort="userSort" :excluded="userExcluded" :options="[...new Set(users.filter(u => userFilters.showInactive || u.is_active).map(u => userFields(u)[field]))].sort()" /></div></th><th title="操作">操作</th></tr></thead>
+      <div class="toolbar summary"><span>用户管理 · {{ filteredUsers.length }}位用户</span><div class="summary-actions"><button class="batch-delete batch-disable" :disabled="busy || !selectedActiveUsers.length" @click="deleteSelected(true)">批量停用</button><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button class="primary" :disabled="busy" @click="addingUser = true">添加用户</button></div></div>
+      <div class="table-scroll"><table class="users-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:30%" /><col /><col /><col /><col /><col style="width:190px" /></colgroup><thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页普通用户" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th><th v-for="[field,label] in [['username','账号'],['name','姓名'],['position','职位'],['role','角色'],['status','状态']]" :key="field"><div class="column-heading">{{ label }}<RecordColumnFilter :field="field" :label="label" :filters="userColumns" :sort="userSort" :excluded="userExcluded" :options="[...new Set(users.filter(u => userFilters.showInactive || u.is_active).map(u => userFields(u)[field]))].sort()" /></div></th><th title="操作">操作</th></tr></thead>
       <tbody><tr v-for="(target,index) in userRows" :key="target.id" :class="{inactive: !target.is_active}">
-        <td class="selection-cell"><input v-model="selected" type="checkbox" :value="String(target.id)" :disabled="busy || target.role === 'admin' || !target.is_active" :aria-label="'选择用户 '+target.name" /></td>
+        <td class="selection-cell"><input v-model="selected" type="checkbox" :value="String(target.id)" :disabled="busy || target.role === 'admin'" :aria-label="'选择用户 '+target.name" /></td>
         <td class="serial" :title="(userFilters.pageNumber-1)*userFilters.pageSize+index+1">{{ (userFilters.pageNumber-1)*userFilters.pageSize+index+1 }}</td><td :title="target.username">{{ target.username }}</td><td :title="target.name">{{ target.name }}</td><td :title="target.position">{{ target.position }}</td><td :title="target.role === 'admin' ? '管理员' : '普通用户'">{{ target.role === 'admin' ? '管理员' : '普通用户' }}</td><td :title="target.is_active ? '正常' : '已停用'">{{ target.is_active ? '正常' : '已停用' }}</td>
-        <td class="actions"><template v-if="target.role !== 'admin'"><button class="text-button" title="重置密码" aria-label="重置密码" :disabled="busy" @click="userAction(target,'reset')">重置</button><button class="text-button" :title="target.is_active ? '停用' : '启用'" :class="{danger:target.is_active,'green-button':!target.is_active}" :disabled="busy" @click="userAction(target,target.is_active ? 'disable' : 'enable')">{{ target.is_active ? '停用' : '启用' }}</button></template><span v-else title="固定管理员">固定管理员</span></td>
+        <td class="actions"><template v-if="target.role !== 'admin'"><button class="text-button" title="重置密码" aria-label="重置密码" :disabled="busy" @click="userAction(target,'reset')">重置</button><button class="text-button" :class="target.is_active ? 'disable-button' : 'green-button'" :disabled="busy" @click="userAction(target,target.is_active ? 'disable' : 'enable')">{{ target.is_active ? '停用' : '启用' }}</button><button class="text-button danger" :disabled="busy" @click="userAction(target,'delete')">删除</button></template><span v-else title="固定管理员">固定管理员</span></td>
       </tr></tbody></table></div>
     </template>
     <template v-else-if="page === '工时记录'">
@@ -379,7 +387,7 @@ onMounted(async () => {
       </form>
       <p class="field-help">点击表头漏斗设置各列条件；日期范围留空时查询全部年份。</p>
       <p v-if="filterError" class="filter-error" role="status">{{ filterError }}</p>
-      <div class="toolbar summary"><span>{{ user.role === 'admin' ? '全员' : '我的' }}工时明细 · {{ total }}条 / {{ hours }}小时</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected">批量删除</button><button v-if="user.role === 'admin'" class="primary" :disabled="exporting" @click="openExport">导出年度统计</button><button class="primary" :disabled="busy" @click="openEditor(null)">新增记录</button></div></div>
+      <div class="toolbar summary"><span>{{ user.role === 'admin' ? '全员' : '我的' }}工时明细 · {{ total }}条 / {{ hours }}小时</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button v-if="user.role === 'admin'" class="primary" :disabled="exporting" @click="openExport">导出年度统计</button><button class="primary" :disabled="busy" @click="openEditor(null)">新增记录</button></div></div>
       <div class="table-scroll records-scroll" tabindex="0" role="region" aria-label="工时记录，可左右滚动"><table class="records-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:116px" /><col v-if="user.role === 'admin'" style="width:88px" /><col style="width:166px" /><col style="width:104px" /><col style="width:360px" /><col style="width:84px" /><col style="width:108px" /><col style="width:220px" /><col style="width:132px" /></colgroup>
       <thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页工时记录" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th>
         <th v-for="[field, label] in sortColumns" :key="field" class="record-heading" :class="{ 'compact-heading':field === 'hours' || field === 'code_lines' }"
@@ -468,7 +476,7 @@ onMounted(async () => {
 .checkbox{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:40px;font-weight:500}
 .checkbox input{width:16px;height:16px;margin:0;accent-color:#287646}
 .summary{background:#edf7ef;padding:10px 14px;font-weight:600}
-.summary-actions{display:flex;align-items:center;gap:14px}
+.summary-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .table-scroll{overflow-x:auto;border:1px solid #dfe7e1;margin-top:8px}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .records-scroll{width:100%;min-width:0;overflow-x:auto}
@@ -476,6 +484,9 @@ table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px}
 .users-table{table-layout:fixed;min-width:840px}
 .batch-delete{padding:11px 24px;background:#fde7e4;color:#b33529;border:1px solid #efc0ba;border-radius:6px;font-weight:600}
 .batch-delete:hover:not(:disabled){background:#f9d6d0}
+.batch-disable,td .text-button.disable-button{background:#fff4ce;color:#795300}
+.batch-disable{border-color:#ebd78e}
+.batch-disable:hover:not(:disabled){background:#ffebb0}
 th,td{padding:8px 12px;border-right:1px solid #e2e9e4;border-bottom:1px solid #e2e9e4;text-align:left;line-height:1.45}
 .compact-cell{padding-inline:8px}
 .record-heading{padding-inline:8px}

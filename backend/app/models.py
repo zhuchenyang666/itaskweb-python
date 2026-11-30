@@ -12,6 +12,12 @@ class AccountBase(DeclarativeBase):
     pass
 
 
+class UserIdFloor(AccountBase):
+    __tablename__ = "user_id_floor"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    last_deleted_id: Mapped[int] = mapped_column(Integer)
+
+
 class User(AccountBase):
     __tablename__ = "users"
     __table_args__ = (
@@ -19,7 +25,11 @@ class User(AccountBase):
         Index("uq_single_admin", "role", unique=True, sqlite_where=text("role = 'admin'")),
     )
 
-    id: Mapped[int] = mapped_column(primary_key=True)
+    # 已打开的页面仍可能提交旧用户 ID，删除后不能把该 ID 分配给新账号。
+    id: Mapped[int] = mapped_column(primary_key=True, default=text(
+        "(SELECT max(coalesce((SELECT max(id) FROM users), 0), "
+        "coalesce((SELECT last_deleted_id FROM user_id_floor WHERE id = 1), 0)) + 1)"
+    ))
     username: Mapped[str] = mapped_column(String(64, collation="NOCASE"), unique=True)
     password_hash: Mapped[str] = mapped_column(String(256))
     name: Mapped[str] = mapped_column(String(80))

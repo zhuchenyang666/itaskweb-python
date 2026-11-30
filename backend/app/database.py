@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from threading import Lock
+from threading import RLock
 
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import Session
@@ -16,7 +16,7 @@ class Database:
         root.mkdir(parents=True, exist_ok=True)
         self.accounts = self._engine(root / "accounts.sqlite3")
         self.years = {}
-        self.lock = Lock()
+        self.lock = RLock()
 
     @staticmethod
     def _engine(path, wal=True):
