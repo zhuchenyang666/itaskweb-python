@@ -3,7 +3,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -50,3 +50,14 @@ def create_app(data_dir: Path | None = None):
 
 
 app = create_app()
+
+
+@app.get("/")
+def version():
+    return {"name": "itaskweb-python", "version": "0.1.0"}
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    icon = Path(__file__).resolve().parents[2] / "frontend/public/itime.ico"
+    return FileResponse(icon, media_type="image/vnd.microsoft.icon")

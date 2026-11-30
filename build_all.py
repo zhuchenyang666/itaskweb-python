@@ -59,24 +59,18 @@ def copy_release_data(package):
 
 def main():
     os.chdir(ROOT)
-    python = ROOT / ".venv/Scripts/python.exe"
-    if not python.is_file():
-        python = Path(sys.executable)
-    if python.resolve() != Path(sys.executable).resolve():
-        subprocess.run([str(python), str(Path(__file__).resolve())], check=True)
-        return
+    python = sys.executable
     if not shutil.which("npm.cmd"):
         raise RuntimeError("打包电脑需要安装Node.js，并将npm添加到PATH")
-    subprocess.run([str(python), "-c", "import PyInstaller, yaml"], check=True)
+    subprocess.run([python, "-c", "import PyInstaller, yaml"], check=True)
     clean_outputs()
     package = ROOT / "release" / datetime.now().strftime("iTime-%Y%m%d-%H%M%S-%f")
     package.mkdir(parents=True, exist_ok=False)
     subprocess.run(["npm.cmd", "run", "build"], cwd=ROOT / "frontend", check=True)
     subprocess.run(
-        [str(python), "-m", "PyInstaller", "--clean", "--noconfirm", "--distpath", str(package), "--workpath",
+        [python, "-m", "PyInstaller", "--clean", "--noconfirm", "--distpath", str(package), "--workpath",
          str(ROOT / "build/package"), "itime.spec"], check=True)
     copy_release_data(package)
-    shutil.copy2(ROOT / "PACKAGING.md", package / "使用说明.md")
     print("发布目录：", package)
 
 

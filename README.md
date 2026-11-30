@@ -2,32 +2,77 @@
 
 iTime 使用 Vue、FastAPI、SQLAlchemy 和 SQLite，支持工时填报、人员管理和年度工作饱和度统计。员工只查看自己的工时记录。管理员可查看全员工时总览、管理账号和任务类型，以及导出年度 XLSX。
 
-## 本地运行
+## 拉取后本地运行
 
-需要 Python 3.12 和 Node.js。以下命令在 Windows PowerShell 中执行。
+以下命令在 Windows PowerShell 中执行。请先安装 Git、uv 和 Node.js（20.19+ 的 20.x，或 22.12+），确保 `git`、`uv` 和 `npm.cmd` 可用。uv 会按 `.python-version` 选用 Python 3.12，需要时自动下载。 [uv 安装说明](https://docs.astral.sh/uv/getting-started/installation/)
 
-在项目根目录准备后端：
+### 首次克隆
 
 ~~~powershell
-py -3.12 -m venv .venv
-.venv/Scripts/python.exe -m pip install -r backend/requirements-dev.txt
-Copy-Item backend/resources/config.example.yaml backend/resources/config.yaml
+git clone https://github.com/zhuchenyang666/itaskweb-python.git
+cd itaskweb-python
+uv sync --locked
+npm.cmd --prefix frontend ci
+~~~
+
+`uv sync --locked` 按 `uv.lock` 创建或同步根目录的 `.venv`，包含运行和测试依赖。`npm.cmd --prefix frontend ci` 按 `frontend/package-lock.json` 安装前端依赖。已经克隆仓库时，从项目根目录执行最后两条命令即可。
+
+本地默认读取 `backend/resources/config.example.yaml`。需要自定义配置时，将它复制为同目录的 `config.yaml` 后编辑。已有本地配置可继续使用。
+
+### 启动后端和前端
+
+在项目根目录打开第一个 PowerShell 窗口，启动后端。
+
+~~~powershell
 $env:ITIME_ENV = "local"
-.venv/Scripts/python.exe backend/seed_mock.py
-.venv/Scripts/python.exe backend/run.py
+uv run --locked python backend/run.py
 ~~~
 
-已有本地配置时，保留原来的 config.yaml。模拟数据是可选的，跳过 seed_mock.py 即可从空库开始。
-
-另开一个终端启动前端：
+在项目根目录打开第二个 PowerShell 窗口，启动前端。
 
 ~~~powershell
-cd frontend
-npm ci
-npm run dev
+npm.cmd --prefix frontend run dev
 ~~~
 
-浏览器访问 [http://127.0.0.1:5173](http://127.0.0.1:5173)。Vite 会将 /api 转发至本机 8000 端口。首次建库会创建 admin，初始密码为 123456。模拟员工账号见 backend/mock/人员账号清单.csv，初始密码也是 123456。正式使用前请修改管理员初始密码。
+浏览器访问 [http://127.0.0.1:5173](http://127.0.0.1:5173)。Vite 会把 `/api` 请求转发到本机 `8010` 端口。如果已有 `backend/resources/config.yaml`，请将 `server.environments.local.port` 改为 `8010`。首次启动会初始化数据库，管理员账号为 `admin`，初始密码为 `123456`。在各自窗口中按 `Ctrl+C` 停止服务。正式使用前请修改管理员初始密码。
+
+### 在 PyCharm 调试后端
+
+`backend/run.py` 启动 FastAPI。开发模式下，`http://127.0.0.1:8010/` 返回后端名称和版本，`/docs` 提供接口文档。工时管理页面由 Vite 在 `5173` 端口提供。 [FastAPI 接口文档](http://127.0.0.1:8010/docs)
+
+1. 用 PyCharm 打开仓库根目录。运行 `uv sync --locked` 后，在项目设置中选择已有的解释器 `.venv\Scripts\python.exe`。
+2. 在 `Run → Edit Configurations` 新建 `Python` 配置。`Script path` 选择 `backend/run.py`，`Working directory` 选择仓库根目录，解释器选项目解释器，环境变量添加 `ITIME_ENV=local`。 [PyCharm 配置说明](https://www.jetbrains.com/help/pycharm/run-debug-configuration-python.html)
+3. 为了让请求和断点落在同一个进程，在本地 `backend/resources/config.yaml` 中将 `server.environments.local.reload` 改为 `false`。如果还没有这个文件，先复制同目录下的 `config.example.yaml`。
+4. 在 `backend/app/auth.py` 或 `backend/app/business.py` 的接口函数里打断点，用 **Debug** 启动配置。可以在 `/docs` 中发送请求，也可以在 PyCharm 的终端中运行 `npm.cmd --prefix frontend run dev`，打开 [工时管理页面](http://127.0.0.1:5173) 并操作页面触发接口。
+
+### 可选的模拟数据
+
+如需体验员工账号和工时记录，可在首次启动后端前，从项目根目录运行以下命令。
+
+~~~powershell
+$env:ITIME_ENV = "local"
+uv run --locked python backend/seed_mock.py
+~~~
+
+模拟员工账号见 `backend/mock/人员账号清单.csv`，初始密码为 `123456`。
+
+### 拉取更新
+
+在项目根目录执行以下命令，再按上面的启动步骤重启服务。
+
+~~~powershell
+git pull
+uv sync --locked
+npm.cmd --prefix frontend ci
+~~~
+
+本地配置和 SQLite 数据可继续使用。新增 Python 依赖时使用 `uv add 包名`，并一并提交 `pyproject.toml` 和 `uv.lock`。
+
+## 项目结构
+
+- `backend/app/` 包含 FastAPI 接口、数据库模型和 Excel 导出逻辑。`backend/run.py` 启动本地后端，`backend/tests/` 存放后端测试。
+- `frontend/` 是 Vue 和 Vite 前端，`package-lock.json` 锁定前端依赖。
+- 根目录的 `pyproject.toml` 声明 Python 依赖，`uv.lock` 锁定解析结果，`.python-version` 指定 Python 3.12。`build_all.py` 和 `itime.spec` 负责打包 Windows EXE。
 
 ## 功能
 
@@ -64,27 +109,32 @@ npm run dev
 
 ## Windows EXE
 
-在项目根目录执行：
+在开发电脑的项目根目录执行以下命令重新打包。
 
 ~~~powershell
-.venv/Scripts/python.exe -m pip install -r backend/requirements-build.txt
-.venv/Scripts/python.exe build_all.py
+npm.cmd --prefix frontend ci
+uv run --locked --no-dev --group build python build_all.py
 ~~~
 
-每次构建在 release 下生成独立的时间戳目录。启动工时服务.exe 内置前端、后端和运行依赖，关闭工时服务.exe 独立。配置和数据库在 backend，日志在 logs。发布版默认使用 production，只复制正式数据库。
+每次构建会在 `release` 下生成独立的 `iTime-日期时间` 目录。发布包默认使用 `production`，复制正式数据库快照。
 
-升级时先停服，替换同批次的两个 EXE，保留服务器数据库和配置。EXE 使用 server.desktop 配置，默认监听 5173 端口。启动时打开的地址由当前环境的 browser-host 决定。日志按北京时间分日，默认每天 01:00 清理超过 7 天的日志。详见 [Windows 发布说明](PACKAGING.md)。
+### 部署和升级
+
+- 将整个发布目录复制到 64 位 Windows 主机的可写目录。双击 `启动工时服务.exe` 启动，双击 `关闭工时服务.exe` 正常停服。启动程序内置页面、API 和运行依赖，服务主机无需安装 Python 或 Node.js。
+- EXE 通过 `server.desktop.listen-host` 和 `server.desktop.port` 配置监听地址和端口，默认 `0.0.0.0:5173`。`server.desktop.open-browser` 控制是否自动打开浏览器，当前环境的 `browser-host` 决定访问地址。
+- 升级前先停服并备份数据，然后替换同批次的两个 EXE，保留服务器上的 `backend/resources/config.yaml`、SQLite 数据和 `logs/`。
+- 启动失败时查看 `logs/server_YYYYMMDD.log` 和 `logs/console_YYYYMMDD.log`。日志按北京时间分日，默认每天 01:00 清理超过 7 天的日志。也可以用 `--check` 参数运行启动 EXE，查看 `logs/check.json` 中的自检结果。
 
 ## 测试
 
 ~~~powershell
-cd backend
-../.venv/Scripts/python.exe -m unittest discover -s tests -v
-cd ../frontend
+uv run --locked --directory backend python -m unittest discover -s tests -v
+cd frontend
+npm.cmd ci
 node tests/table.test.js
 node tests/toast.test.js
 node tests/routes.test.js
-npm run build
+npm.cmd run build
 ~~~
 
 后端测试使用临时数据库，无需启动服务。
