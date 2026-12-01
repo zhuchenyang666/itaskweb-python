@@ -120,13 +120,13 @@ function onKeydown(event) {
 <style scoped>
 .date-picker { position: relative; min-width: 0; }
 .date-trigger { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: 38px; padding: 0 11px; background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong); border-radius: var(--r-sm); font-size: 13.5px; font-weight: 600; transition: border-color .15s, box-shadow .15s, background .15s; }
-.date-trigger:hover { border-color: var(--sage-300); background: var(--surface-2); }
-.date-trigger:focus-visible { outline: none; border-color: var(--sage-light); box-shadow: 0 0 0 3px #57866a1f; }
-.date-trigger svg { flex: none; color: var(--sage); }
+.date-trigger:hover { border-color: var(--action-200); background: var(--action-50); }
+.date-trigger:focus-visible { outline: none; border-color: var(--action-light); box-shadow: 0 0 0 3px #4f945229; }
+.date-trigger svg { flex: none; color: var(--action); }
 .date-calendar { position: absolute; top: calc(100% + 6px); left: 0; z-index: 25; width: min(296px, 100%); padding: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-2); font-size: 13.5px; }
 .date-navigation { display: grid; grid-template-columns: 26px minmax(46px, 1fr) minmax(58px, 1.25fr) 26px; gap: 4px; align-items: center; margin-bottom: 8px; }
-.date-navigation button { display: grid; place-items: center; height: 28px; padding: 0; font-size: 18px; color: var(--sage-dark); background: var(--surface-2); border-radius: var(--r-xs); transition: background .15s; }
-.date-navigation button:hover:not(:disabled) { background: var(--sage-100); }
+.date-navigation button { display: grid; place-items: center; height: 28px; padding: 0; font-size: 18px; color: var(--action-dark); background: var(--surface-2); border-radius: var(--r-xs); transition: background .15s; }
+.date-navigation button:hover:not(:disabled) { background: var(--action-100); }
 .date-navigation input { height: 28px; min-height: 0; padding: 0 4px; text-align: center; font-size: 13px; border-radius: var(--r-xs); appearance: textfield; }
 .date-navigation input::-webkit-inner-spin-button, .date-navigation input::-webkit-outer-spin-button { appearance: none; }
 .date-navigation :deep(.theme-select) { min-width: 0; }
@@ -134,8 +134,8 @@ function onKeydown(event) {
 .date-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; text-align: center; }
 .date-weekday { padding: 4px 0 5px; color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .date-grid button { height: 30px; padding: 0; border-radius: var(--r-xs); font-size: 12.5px; font-variant-numeric: tabular-nums; transition: background .12s, color .12s; }
-.date-grid button:hover, .date-today:hover { background: var(--sage-50); }
-.date-grid button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--sage-300); font-weight: 700; }
-.date-grid button[aria-pressed="true"] { background: var(--sage); color: #fff; font-weight: 600; }
-.date-today { margin-top: 8px; padding: 5px 9px; color: var(--sage-dark); border-radius: var(--r-xs); font-size: 12px; font-weight: 600; }
+.date-grid button:hover, .date-today:hover { background: var(--action-50); color: var(--action-dark); }
+.date-grid button[aria-current="date"] { box-shadow: inset 0 0 0 1px var(--action-200); color: var(--action-dark); font-weight: 700; }
+.date-grid button[aria-pressed="true"] { background: var(--action); color: #fff; font-weight: 600; }
+.date-today { margin-top: 8px; padding: 5px 9px; color: var(--action-dark); border-radius: var(--r-xs); font-size: 12px; font-weight: 600; }
 </style>

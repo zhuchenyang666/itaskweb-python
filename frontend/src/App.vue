@@ -446,6 +446,11 @@ onUnmounted(() => {
   box-shadow: 0 26px 60px #1e39264a;
 }
 
+:global(.theme-dialog.auth-feedback-dialog::backdrop) {
+  background: #1a2e222b;
+  backdrop-filter: blur(2px);
+}
+
 .login-progress-wave {
   gap: 8px;
   padding: 12px 16px 20px;

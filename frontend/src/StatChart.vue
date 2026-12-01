@@ -111,10 +111,10 @@ function display(v) { return props.unit === '%' ? (Number(v)*100).toFixed(1)+'%'
 .chart-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:13px;padding-bottom:10px;border-bottom:1px solid #e8efe2}
 .chart-section h2{display:flex;align-items:center;gap:8px;font-size:15.5px;letter-spacing:0}
 .chart-section h2 svg{flex:none;color:var(--sage)}
-.chart-order{display:flex;flex-wrap:wrap;gap:2px 13px;padding:0;border:0;border-radius:0;background:none}
-.chart-order label{display:flex;align-items:center;gap:5px;margin:0;padding:2px 4px;border-radius:var(--r-xs);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;user-select:none;background:none;transition:color .15s}
-.chart-order label:hover{color:var(--ink);background:none}
-.chart-order label:has(:checked){color:var(--sage-dark);font-weight:600;background:none}
+.chart-order{display:flex;flex-wrap:wrap;gap:2px 13px}
+.chart-order label{display:flex;align-items:center;gap:5px;margin:0;padding:2px 4px;border-radius:var(--r-xs);color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;user-select:none;transition:color .15s}
+.chart-order label:hover{color:var(--ink)}
+.chart-order label:has(:checked){color:var(--sage-dark);font-weight:600}
 .chart-order input{width:14px;height:14px;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--sage);cursor:pointer}
 .chart-order input:focus,.chart-order input:focus-visible{outline:none;box-shadow:none}
 .chart-order label:has(:focus-visible){outline:2px solid var(--sage-light);outline-offset:2px}

@@ -118,7 +118,8 @@ const error = ref(''), notice = ref(''), busy = ref(false)
 const editor = ref(null), oldYear = ref(null), addingUser = ref(false), newUsername = ref(''), newName = ref('')
 const profile = reactive({name: props.user.name, position: props.user.position})
 const record = reactive({})
-const taskEditor = ref(null), taskName = ref(''), exporting = ref(false), exportStage = ref('')
+const taskEditor = ref(null), taskName = ref(''), exporting = ref(false), exportStage = ref(''), exportProgress = ref(0), exportDetail = ref('')
+let exportTimer
 const settings = reactive({standard_hours:10,annual_leave_days:7})
 const statsCache = new Map()
 async function saveSettings() {
@@ -284,7 +285,7 @@ function goToPage(value) {
   table.pageNumber = table.jump = clampPage(value,rowTotal.value,table.pageSize)
   load()
 }
-onUnmounted(() => { clearTimeout(filterTimer); generation++; resolveConfirmation?.(false); emit('export-state',false) })
+onUnmounted(() => { clearTimeout(filterTimer); clearInterval(exportTimer); generation++; resolveConfirmation?.(false); emit('export-state',false) })
 function openEditor(row) {
   error.value = ''
   if(!row && props.user.role === 'admin' && !personOptions.value.length) { notify('请先添加普通用户，再新增工时','error'); return }
@@ -365,6 +366,9 @@ function openExport() {
   exportYear.value = currentYear
   exportDialog.value = true
 }
+function formatBytes(bytes) {
+  return bytes >= 1048576 ? (bytes / 1048576).toFixed(2) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB'
+}
 async function exportFile() {
   if(exporting.value) return
   if(!Number.isInteger(exportYear.value) || exportYear.value < 1900 || exportYear.value > 2100) return
@@ -372,27 +376,65 @@ async function exportFile() {
   const includeInactive = exportIncludeInactive.value
   exportDialog.value = false
   exporting.value = true
-  exportStage.value = '正在计算全年统计并生成 Excel 文件'
+  exportProgress.value = 6
+  exportStage.value = '正在计算全年统计并生成 Excel 文件…'
+  exportDetail.value = '正在汇总年度工时与饱和度公式'
   emit('export-state',true)
+  clearInterval(exportTimer)
+  const startedAt = Date.now()
+  // 服务端计算阶段：按渐近曲线平滑推进至 72%，避免卡死在 0% 或提前假满 100%
+  exportTimer = setInterval(() => {
+    const elapsed = (Date.now() - startedAt) / 1000
+    const target = 6 + 66 * (1 - Math.exp(-elapsed / 4.2))
+    if (exportProgress.value < target) exportProgress.value = Math.min(72, target)
+  }, 140)
   try {
     const response = await fetch('/api/export?' + new URLSearchParams({year:selectedYear,include_inactive:includeInactive}),{credentials:'same-origin',signal:AbortSignal.timeout(600000)})
+    clearInterval(exportTimer)
     if(!response.ok) {
       let data; try { data = await response.json() } catch { throw new Error('导出服务响应异常') }
       const e = new Error(typeof data.detail === 'string' ? data.detail : '导出失败')
       e.status = response.status; throw e
     }
-    exportStage.value = '正在接收导出文件，即将完成'
-    const blob = await response.blob()
+    exportProgress.value = Math.max(exportProgress.value, 76)
+    exportStage.value = '正在接收导出文件…'
+    const totalBytes = Number(response.headers.get('Content-Length')) || 0
+    let blob
+    if (response.body?.getReader) {
+      const reader = response.body.getReader()
+      const chunks = []
+      let received = 0
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        chunks.push(value)
+        received += value.byteLength
+        if (totalBytes > 0) {
+          exportProgress.value = Math.min(97, 76 + (received / totalBytes) * 21)
+          exportDetail.value = `已接收 ${formatBytes(received)} / ${formatBytes(totalBytes)}`
+        } else {
+          exportProgress.value = Math.min(95, exportProgress.value + 3)
+          exportDetail.value = `已接收 ${formatBytes(received)}`
+        }
+      }
+      blob = new Blob(chunks, { type: response.headers.get('Content-Type') || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+    } else {
+      blob = await response.blob()
+    }
     if(!blob.size) throw new Error('导出文件为空，请重试')
+    exportProgress.value = 100
+    exportStage.value = '导出完成，正在保存文件…'
+    exportDetail.value = `文件大小 ${formatBytes(blob.size)}`
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a'); a.href = url; a.download = 'worktime-' + selectedYear + '.xlsx'
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(url),30000)
+    await new Promise(resolve => setTimeout(resolve, 340))
     notify('年度统计文件已导出')
   } catch(e) {
     notify(e.name === 'TimeoutError' ? '导出超过10分钟，请稍后重试或检查服务日志' : e.message,'error')
     if(e.status === 401) emit('expired')
-  } finally { exporting.value = false; emit('export-state',false) }
+  } finally { clearInterval(exportTimer); exporting.value = false; emit('export-state',false) }
 }
 watch(() => props.page, () => { selected.value = []; editor.value = null; taskEditor.value = null; addingUser.value = false; exportDialog.value = false; Object.assign(profile, {name:props.user.name,position:props.user.position}); load() })
 onMounted(async () => {
@@ -490,8 +532,8 @@ onMounted(async () => {
         <p class="field-help overview-note">饱和度：低于80%为黄色，80%–100%为绿色，高于100%为红色。年假计入实际工时，不计入项目投入和有效代码行。</p>
         <div class="overview-body">
           <div class="charts-grid">
-            <StatChart id="chart-team-trend" class="overview-trend" title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
-            <StatChart id="chart-task-share" class="overview-task-share" title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
+            <StatChart id="chart-team-trend" title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
+            <StatChart id="chart-task-share" title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
             <StatChart id="chart-monthly-hours" title="月度实际工时" :rows="stats.teamMonthly" label="month" value="actualHours" kind="bar" unit="小时" />
             <StatChart id="chart-project-hours" title="项目投入工时（不含年假）" :rows="stats.projects" label="project" value="hours" kind="bar" unit="小时" />
             <StatChart id="chart-personal-yearly" title="个人年度饱和度" :rows="stats.personalYearly" label="person" value="saturation" kind="bar" unit="%" />
@@ -576,7 +618,20 @@ onMounted(async () => {
         <div class="confirmation-actions"><button type="button" class="cancel-button" @click="exportDialog = false">取消</button><button class="primary">导出年度统计</button></div>
       </form>
     </ThemeDialog>
-    <ThemeDialog :open="exporting" labelledby="export-progress-title"><section class="export-progress" aria-busy="true"><h2 id="export-progress-title">正在导出年度统计</h2><p role="status">{{ exportStage }}</p><progress aria-label="年度统计导出进行中"></progress><p class="field-help">数据较多时可能需要几分钟，请勿刷新或关闭页面。完成后将自动下载。</p></section></ThemeDialog>
+    <ThemeDialog :open="exporting" labelledby="export-progress-title">
+      <section class="export-progress" aria-busy="true">
+        <div class="export-progress-head">
+          <h2 id="export-progress-title">正在导出年度统计</h2>
+          <span class="export-percent">{{ Math.round(exportProgress) }}%</span>
+        </div>
+        <p class="export-stage" role="status">{{ exportStage }}</p>
+        <div class="export-bar-track" role="progressbar" aria-label="年度统计导出进度" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(exportProgress)">
+          <div class="export-bar-fill" :class="{ active: exportProgress < 100 }" :style="{ width: exportProgress + '%' }"></div>
+        </div>
+        <p class="export-detail">{{ exportDetail }}</p>
+        <p class="field-help">数据较多时可能需要几分钟，请勿刷新或关闭页面，完成后将自动下载。</p>
+      </section>
+    </ThemeDialog>
     <ThemeDialog :open="confirmationOpen" labelledby="confirmation-title" @close="answer(false)"><h2 id="confirmation-title">请确认操作</h2><p class="confirmation-message">{{ confirmation }}</p><div class="confirmation-actions"><button class="cancel-button" @click="answer(false)">取消</button><button class="primary" @click="answer(true)">确定</button></div></ThemeDialog>
   </section>
 </template>
@@ -737,12 +792,19 @@ onMounted(async () => {
   background: var(--surface);
   color: var(--danger);
   font-weight: 600;
-  transition: background .15s, border-color .15s;
+  transform: translateY(0);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), background .15s, border-color .15s, box-shadow .18s;
 }
 
 .batch-delete:hover:not(:disabled) {
   background: var(--danger-soft);
   border-color: #e4b3a9;
+  transform: translateY(-2px);
+  box-shadow: 0 4px 10px #b23c2c1c;
+}
+
+.batch-delete:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .batch-disable {
@@ -753,6 +815,7 @@ onMounted(async () => {
 .batch-disable:hover:not(:disabled) {
   background: var(--warn-soft);
   border-color: #e3cd9c;
+  box-shadow: 0 4px 10px #8a62181c;
 }
 
 .table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -782,14 +845,16 @@ th.selection-cell{background:var(--sage-dark);z-index:3}
 .selection-cell input:disabled{cursor:default}
 .records-table .serial,.users-table .serial{left:40px}
 .actions{white-space:nowrap}
-td .text-button{background:#e0f1e5;color:#206b38;border-radius:5px;padding:4px 9px;margin:1px;font-size:13px;text-decoration:none}
-td .text-button:hover:not(:disabled){background:#e0f1e5;filter:brightness(.95);text-decoration:none}
+td .text-button{display:inline-block;background:var(--action-50);color:var(--action-dark);border-radius:6px;padding:4px 10px;margin:1px;font-size:13px;text-decoration:none;transform:translateY(0);transition:transform .18s cubic-bezier(.22,1,.36,1),background .15s,color .15s,box-shadow .18s}
+td .text-button:hover:not(:disabled){background:var(--action-100);color:#205c24;text-decoration:none;transform:translateY(-2px);box-shadow:0 3px 8px #2f703324}
+td .text-button:active:not(:disabled){transform:translateY(0)}
+td .text-button.disable-button{background:var(--warn-soft);color:var(--warn)}
+td .text-button.disable-button:hover:not(:disabled){background:#f7e8c4;color:#6e4c10;box-shadow:0 3px 8px #8a621824}
+td .text-button.green-button{background:var(--action);color:#fff}
+td .text-button.green-button:hover:not(:disabled){background:var(--action-dark);color:#fff;box-shadow:0 4px 10px #2f703338}
 td .text-button.danger{background:#fde7e4;color:#b33529;margin-left:5px}
-td .text-button.danger:hover:not(:disabled){background:#fde7e4}
-td .text-button:hover{filter:brightness(.96)}
+td .text-button.danger:hover:not(:disabled){background:#fad6d0;color:#92261c;box-shadow:0 3px 8px #b3352924}
 .empty-row{text-align:center;padding:26px;color:var(--muted)}
-
-td .text-button.green-button{background:#206d37;color:#fff}
 /* ---------- 分页 ---------- */
 .pagination {
   display: flex;
@@ -850,13 +915,20 @@ td .text-button.green-button{background:#206d37;color:#fff}
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 600;
-  transition: background .15s, border-color .15s, color .15s;
+  transform: translateY(0);
+  transition: transform .18s cubic-bezier(.22, 1, .36, 1), background .15s, border-color .15s, color .15s, box-shadow .18s;
 }
 
 .page-button:hover:not(:disabled) {
-  border-color: var(--sage-300);
-  background: var(--sage-50);
-  color: var(--sage-dark);
+  border-color: var(--action-200);
+  background: var(--action-50);
+  color: var(--action-dark);
+  transform: translateY(-2px);
+  box-shadow: 0 3px 8px #2f70331a;
+}
+
+.page-button:active:not(:disabled) {
+  transform: translateY(0);
 }
 
 .pagination-jump input {
@@ -873,10 +945,6 @@ td .text-button.green-button{background:#206d37;color:#fff}
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0 18px;
-}
-
-.profile-form {
-  max-width: 560px;
 }
 
 .overview-filters{align-items:center;gap:12px 24px;margin:0 0 14px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
@@ -907,7 +975,6 @@ td .text-button.green-button{background:#206d37;color:#fff}
 .overview-body{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:18px;align-items:start}
 .charts-grid{display:flex;flex-direction:column;gap:16px;min-width:0}
 .charts-grid :deep(.chart-section){scroll-margin-top:18px}
-.overview-task-share :deep(.bars){max-height:320px}
 .overview-aside{position:sticky;top:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .aside-card{padding:15px 16px;border:1px solid var(--line);border-radius:var(--r-lg);background:linear-gradient(180deg,#ffffff 0%,#f7faf4 100%);box-shadow:0 2px 8px #1c31260a,0 1px 0 #ffffff inset}
 .aside-card h3{font-size:13.5px;color:var(--ink);margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e8efe2}
@@ -979,12 +1046,21 @@ td .text-button.green-button{background:#206d37;color:#fff}
 .export-options {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 22px;
+  align-items: center;
+  gap: 12px 24px;
+  margin-top: 14px;
+}
+
+.export-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  white-space: nowrap;
 }
 
 .export-options #export-year {
-  width: 120px;
+  width: 112px;
 }
 
 .export-options .checkbox {
@@ -1002,36 +1078,70 @@ td .text-button.green-button{background:#206d37;color:#fff}
   min-height: 0;
   margin: 0;
   padding: 0;
-  accent-color: var(--sage);
+  accent-color: var(--action);
 }
 
 .export-progress {
-  padding: 6px 2px 2px;
-  text-align: center;
+  padding: 4px 2px 2px;
 }
 
-.export-progress p {
-  margin: 14px 0;
-  color: var(--muted);
-  font-size: 12.5px;
+.export-progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.export-progress progress {
-  display: block;
+.export-percent {
+  color: var(--action-dark);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.export-stage {
+  margin: 12px 0 10px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.export-bar-track {
+  position: relative;
   width: 100%;
-  height: 8px;
-  margin-bottom: 4px;
-  accent-color: var(--sage);
+  height: 10px;
+  overflow: hidden;
+  border-radius: var(--r-pill);
+  background: var(--action-50);
+  border: 1px solid var(--action-200);
 }
 
-.export-progress progress::-webkit-progress-bar {
-  border-radius: var(--r-pill);
-  background: var(--sage-100);
+.export-bar-fill {
+  position: relative;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--action-light) 0%, var(--action) 100%);
+  transition: width 240ms ease-out;
 }
 
-.export-progress progress::-webkit-progress-value {
-  border-radius: var(--r-pill);
-  background: var(--sage);
+.export-bar-fill.active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 0%, #ffffff42 48%, transparent 100%);
+  transform: translateX(-100%);
+  animation: export-bar-sheen 1.5s ease-in-out infinite;
+}
+
+.export-detail {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes export-bar-sheen {
+  to { transform: translateX(180%); }
 }
 
 .sr-only {

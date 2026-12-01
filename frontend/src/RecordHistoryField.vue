@@ -122,6 +122,6 @@ textarea:focus { outline: none; border-color: var(--sage-light); box-shadow: 0 0
 }
 .opens-up .history-options { top: auto; bottom: calc(100% + 4px); }
 .history-status { padding: 9px 12px; color: var(--muted); font-size: 12.5px; pointer-events: none; }
-.history-options li { padding: 6px 11px; border-radius: var(--r-xs); cursor: pointer; color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.history-options li:hover, .history-options li[aria-selected="true"] { background: var(--sage); color: #fff; }
+.history-options li { padding: 6px 11px; border-radius: var(--r-xs); cursor: pointer; color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: background .12s, color .12s; }
+.history-options li:hover, .history-options li[aria-selected="true"] { background: var(--action-100); color: #205c24; font-weight: 600; }
 </style>
