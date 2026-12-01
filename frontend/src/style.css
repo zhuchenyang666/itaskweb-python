@@ -48,12 +48,29 @@
   --r-sm: 8px;
   --r-md: 10px;
   --r-lg: 14px;
+  --r-card: 18px;
   --r-pill: 999px;
 
   /* 阴影 */
   --shadow-1: 0 1px 2px #1c31260a, 0 2px 6px #1c31260a;
   --shadow-2: 0 6px 20px #1c312614;
   --shadow-3: 0 24px 60px #16301f26;
+
+  /* 浅色 macOS 悬浮卡片（鼠尾草墨绿调弥散光影与极细半透明描边） */
+  --card-bg: linear-gradient(180deg, rgb(255 255 255 / .96) 0%, rgb(250 252 247 / .92) 100%);
+  --card-hairline: rgb(44 81 57 / .09);
+  --card-hairline-hover: rgb(44 81 57 / .16);
+  --card-highlight: inset 0 1px 0 rgb(255 255 255 / .9);
+  --shadow-card:
+    0 1px 2px rgb(24 46 34 / .04),
+    0 6px 16px -4px rgb(24 46 34 / .06),
+    0 16px 34px -10px rgb(24 46 34 / .07),
+    var(--card-highlight);
+  --shadow-card-hover:
+    0 2px 4px rgb(24 46 34 / .05),
+    0 12px 24px -6px rgb(24 46 34 / .09),
+    0 22px 44px -12px rgb(24 46 34 / .11),
+    inset 0 1px 0 rgb(255 255 255 / .96);
 
   /* 控件 */
   --h-control: 38px;
