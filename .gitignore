@@ -17,3 +17,7 @@ frontend/dist/
 build/
 release/
 frontend/.vscode
+
+.workbuddy
+/doc
+/docs
