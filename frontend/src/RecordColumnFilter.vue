@@ -94,14 +94,14 @@ function clear() {
       <label>结束<input v-model.number="filters[rangeKeys[1]]" type="number" min="0" :max="field === 'hours'?24:10000000" :step="field === 'hours'?0.1:1" placeholder="不限" /></label>
     </div>
     <p v-if="error" class="filter-error" role="status">{{ error }}</p>
-    <button type="button" class="clear-filter" @click="clear">重置此列筛选</button>
+    <button type="button" class="primary clear-filter" @click="clear">重置此列筛选</button>
   </div>
 </template>
 <style scoped>
 .filter-trigger{display:inline-flex;align-items:center;flex-shrink:0;padding:3px;margin-left:3px;border-radius:var(--r-xs);color:#93a898;transition:background .12s,color .12s}
 .filter-trigger:hover{background:var(--sage-50);color:var(--sage-dark)}
 .filter-trigger.active{background:var(--sage-100);color:var(--sage-dark)}
-.column-filter{position:fixed;inset:auto;margin:0;width:284px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-3);font-size:13px;line-height:1.6;font-weight:400;white-space:normal;text-align:left}
+.column-filter{position:fixed;inset:auto;margin:0;width:304px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-3);font-size:13px;line-height:1.6;font-weight:400;white-space:normal;text-align:left}
 .date-filter{width:404px}
 .filter-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
 .filter-heading b{font-size:13.5px}
@@ -109,13 +109,12 @@ function clear() {
 .numeric-range{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:8px;margin:12px 0 4px}
 .numeric-range label{margin:0;font-size:12px;color:var(--muted);font-weight:500}
 .numeric-range>span{padding-bottom:9px;color:var(--faint)}
-.clear-filter{width:100%;margin-top:12px;padding:7px 10px;border:1px solid var(--line-strong);border-radius:var(--r-sm);color:var(--ink-2);font-size:12.5px;font-weight:600;transition:background .15s,border-color .15s}
-.clear-filter:hover{background:var(--surface-2);border-color:var(--sage-300);color:var(--sage-dark)}
+.clear-filter{width:100%;min-height:34px;margin-top:12px;font-size:12.5px}
 .help{color:var(--muted);font-size:12px;font-weight:400}
 .filter-error{color:var(--danger);font-size:12px;font-weight:400}
-.sort-choices{display:flex;gap:18px;border:0;border-bottom:1px solid var(--line);padding:6px 0 11px;margin:10px 0}
-.sort-choices legend{float:left;margin-right:12px;padding:0;color:var(--muted);font-size:12px;font-weight:600}
-.sort-choices label{display:flex;align-items:center;gap:5px;margin:0;padding:2px 4px;border-radius:var(--r-xs);color:var(--ink-2);font-size:12.5px;font-weight:500;cursor:pointer;user-select:none}
+.sort-choices{display:flex;align-items:center;gap:10px;border:0;border-bottom:1px solid var(--line);padding:6px 0 11px;margin:10px 0}
+.sort-choices legend{float:left;flex:none;margin-right:4px;padding:0;color:var(--muted);font-size:12px;font-weight:600;white-space:nowrap}
+.sort-choices label{display:flex;align-items:center;gap:5px;margin:0;padding:2px 4px;border-radius:var(--r-xs);color:var(--ink-2);font-size:12.5px;font-weight:500;white-space:nowrap;cursor:pointer;user-select:none}
 .sort-choices label:hover{color:var(--ink)}
 .sort-choices label:has(:checked){color:var(--sage-dark);font-weight:600}
 .sort-choices input{width:14px;height:14px;min-height:0;margin:0;padding:0;border:0;background:none;box-shadow:none;accent-color:var(--sage);cursor:pointer}
