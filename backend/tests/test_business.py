@@ -350,6 +350,7 @@ class BusinessTests(unittest.TestCase):
         worker02 = next(u for u in self.client.get('/api/users').json() if u['username'] == self.account('Worker02'))
         for include, expected_people in (('false', 2), ('true', 2)):
             stats = self.client.get('/api/statistics', params={'year': 2026, 'include_inactive': include}).json()
+            self.assertEqual(stats['recordCount'], 0)
             self.assertEqual(len(stats['teamMonthly']), 12)
             self.assertEqual(len(stats['personalMonthly']), 12 * expected_people)
             self.assertEqual(len(stats['personalYearly']), expected_people)
@@ -359,6 +360,14 @@ class BusinessTests(unittest.TestCase):
         inactive = self.client.get('/api/statistics', params={'year': 2026, 'include_inactive': 'true'}).json()
         self.assertEqual(len(active['personalYearly']), 1)
         self.assertEqual(len(inactive['personalYearly']), 2)
+
+    def test_overview_empty_year_without_calendar_data(self):
+        self.register()
+        self.login('admin')
+        with patch('chinese_calendar.get_holidays', side_effect=NotImplementedError('calendar unavailable')):
+            response = self.client.get('/api/statistics', params={'year': 2027})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['recordCount'], 0)
 
     def test_admin_cannot_assign_records_to_admin(self):
         self.register(); self.login()

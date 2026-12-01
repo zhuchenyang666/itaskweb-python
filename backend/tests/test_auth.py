@@ -61,7 +61,11 @@ class AuthTests(unittest.TestCase):
     def test_login_cookie_expiry_and_logout(self):
         self.register()
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-        self.assertEqual(self.login(password="incorrect").status_code, 401)
+        for attempt, detail in ((self.login("unknown"), "账号不存在"),
+                                (self.login(password="incorrect"), "账号与密码不匹配")):
+            self.assertEqual(attempt.status_code, 401)
+            self.assertEqual(attempt.json()["detail"], detail)
+            self.assertNotIn("set-cookie", attempt.headers)
         response = self.login()
         cookie = response.headers["set-cookie"]
         self.assertIn("HttpOnly", cookie)
@@ -90,7 +94,10 @@ class AuthTests(unittest.TestCase):
             db.scalar(select(User).where(User.username == self.account("Worker01"))).is_active = False
             db.commit()
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
-        self.assertEqual(self.login().status_code, 401)
+        attempt = self.login()
+        self.assertEqual(attempt.status_code, 401)
+        self.assertEqual(attempt.json()["detail"], "账号已停用")
+        self.assertNotIn("set-cookie", attempt.headers)
         self.assertEqual(self.register().status_code, 409)
 
     def test_admin_and_password_change_revoke_sessions(self):

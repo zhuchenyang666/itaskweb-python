@@ -530,8 +530,10 @@ def annual_payload(request, year, include_inactive, accounts):
         import chinese_calendar
         try:
             holidays = chinese_calendar.get_holidays(date(year, 1, 1), date(year, 12, 31), include_weekends=False)
-        except NotImplementedError as exc:
-            raise HTTPException(400, str(exc))
+        except NotImplementedError:
+            if rows:
+                raise HTTPException(400, "该年度的节假日数据尚不可用，暂时无法统计饱和度") from None
+            holidays = []
         config["holidays"] = [d.isoformat() for d in holidays]
         return {"config": config, "entries": [dict(date=r.work_date.isoformat(), person=names[r.user_id], project=safe_text(r.project),
             taskType="年假" if r.task_type in leave_names else r.task_type, description=safe_text(r.description), hours=r.hours_tenths/10, codeLines=r.code_lines, note=safe_text(r.remark)) for r in rows]}
@@ -542,7 +544,7 @@ def statistics(request: Request, year: Year, include_inactive: bool=False, _: Us
     payload = annual_payload(request, year, include_inactive, accounts)
     try:
         config, entries = parse_payload(payload, allow_empty=True)
-        return calculate_statistics(config, entries, year=year)
+        return {**calculate_statistics(config, entries, year=year), "recordCount": len(entries)}
     except ExportValidationError as exc:
         raise HTTPException(400, str(exc))
 

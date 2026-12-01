@@ -10,7 +10,7 @@ import ThemeDatePicker from './ThemeDatePicker.vue'
 import RecordColumnFilter from './RecordColumnFilter.vue'
 import { clampPage, partialDate, recordFilterError } from './table'
 const props = defineProps(['user', 'page'])
-const emit = defineEmits(['updated', 'expired', 'export-state'])
+const emit = defineEmits(['updated', 'expired', 'export-state', 'ready'])
 const today = new Intl.DateTimeFormat('en-CA', { timeZone:'Asia/Shanghai', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date())
 const currentYear = Number(today.slice(0,4))
 const recordFilters = reactive({
@@ -30,14 +30,54 @@ const statsFilters = reactive({year:currentYear, month:Number(today.slice(5,7)),
 const monthOptions = Array.from({length:12},(_,i) => ({value:i+1,label:(i+1)+'月'}))
 const pagination = computed(() => props.page === '用户管理' ? userFilters : props.page === '通用设置' ? taskFilters : recordFilters)
 const stats = ref(null)
+const teamYearlySummary = computed(() => stats.value?.teamYearly?.[0] || null)
+function saturationStatus(v) { return v < 0.8 ? { text: '偏低', tone: 'low' } : v > 1 ? { text: '超负荷', tone: 'high' } : { text: '健康', tone: 'ok' } }
+const overviewAnchors = [
+  { id: 'chart-team-trend', label: '团队月度饱和度' },
+  { id: 'chart-task-share', label: '任务类型工时占比' },
+  { id: 'chart-monthly-hours', label: '月度实际工时' },
+  { id: 'chart-project-hours', label: '项目投入工时' },
+  { id: 'chart-personal-yearly', label: '个人年度饱和度' },
+  { id: 'chart-personal-monthly', label: '个人月度饱和度' },
+  { id: 'chart-project-code', label: '项目有效代码行' },
+]
+const activeChartId = ref('chart-team-trend')
+function jumpToChart(id) {
+  activeChartId.value = id
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+const overviewInsights = computed(() => {
+  const data = stats.value
+  if (!data) return null
+  const activeMonths = (data.teamMonthly || []).filter(m => m.actualHours > 0)
+  const peakMonth = activeMonths.reduce((best, cur) => (!best || cur.saturation > best.saturation ? cur : best), null)
+  const projects = data.projects || []
+  const totalProjectHours = projects.reduce((sum, p) => sum + (Number(p.hours) || 0), 0)
+  const topProject = projects.reduce((best, cur) => (!best || cur.hours > best.hours ? cur : best), null)
+  const people = data.personalYearly || []
+  let high = 0, ok = 0, low = 0
+  for (const p of people) {
+    if (p.saturation > 1) high++
+    else if (p.saturation >= 0.8) ok++
+    else low++
+  }
+  return {
+    peakMonth: peakMonth ? { month: Number(peakMonth.month.slice(-2)) + '月', saturation: (peakMonth.saturation * 100).toFixed(1) + '%' } : null,
+    topProject: topProject ? { name: topProject.project, hours: Number(topProject.hours).toLocaleString('zh-CN', { maximumFractionDigits: 1 }), share: totalProjectHours ? (topProject.hours / totalProjectHours * 100).toFixed(1) + '%' : '0%' } : null,
+    load: { high, ok, low, total: people.length },
+  }
+})
+// 这些数据源被下方的 computed 和 watch 在 setup 阶段读取，必须先于它们声明。
+const rows = ref([]), users = ref([]), taskTypes = ref([]), total = ref(0), hours = ref(0), tasks = ref([])
 const personalMonthRows = computed(() => stats.value?.personalMonthly.filter(row => row.month === `${statsFilters.year}-${String(statsFilters.month).padStart(2,'0')}`) || [])
 const filterError = computed(() => recordFilterError(recordFilters))
 const exportDialog = ref(false), exportYear = ref(currentYear)
 const exportIncludeInactive = ref(false)
 const userFields = u => ({username:u.username,name:u.name,position:u.position,role:u.role === 'admin' ? '管理员' : '普通用户',status:u.is_active ? '正常' : '已停用'})
-const filteredUsers = computed(() => users.value.filter(u => {
+const visibleUsers = computed(() => users.value.filter(u => userFilters.showInactive || u.is_active))
+const filteredUsers = computed(() => visibleUsers.value.filter(u => {
   const values = userFields(u)
-  return (userFilters.showInactive || u.is_active) && Object.entries(userColumns).every(([key,value]) => values[key].toLowerCase().includes(value.toLowerCase()) && !userExcluded[key].includes(values[key])) && Object.values(values).some(v => v.toLowerCase().includes(userFilters.keyword.toLowerCase()))
+  return Object.entries(userColumns).every(([key,value]) => values[key].toLowerCase().includes(value.toLowerCase()) && !userExcluded[key].includes(values[key])) && Object.values(values).some(v => v.toLowerCase().includes(userFilters.keyword.toLowerCase()))
 }).sort((a,b) => {
   for(const key of Object.keys(userSort)) if(userSort[key] !== 'none') {
     const difference = userFields(a)[key].localeCompare(userFields(b)[key], 'zh-CN')
@@ -64,7 +104,6 @@ const sortColumns = computed(() => [
   ['hours', '工时(h)'], ['code_lines', '有效代码行'],
 ])
 const primarySort = computed(() => sortColumns.value.find(([field]) => sort[field] !== 'none')?.[0])
-const rows = ref([]), users = ref([]), taskTypes = ref([]), total = ref(0), hours = ref(0)
 const selected = ref([])
 const rowKey = row => props.page === '用户管理' || props.page === '通用设置' ? String(row.id) : row.work_date.slice(0,4)+'/'+row.id
 const selectableRows = computed(() => props.page === '用户管理'
@@ -79,7 +118,7 @@ const error = ref(''), notice = ref(''), busy = ref(false)
 const editor = ref(null), oldYear = ref(null), addingUser = ref(false), newUsername = ref(''), newName = ref('')
 const profile = reactive({name: props.user.name, position: props.user.position})
 const record = reactive({})
-const tasks = ref([]), taskEditor = ref(null), taskName = ref(''), exporting = ref(false), exportStage = ref('')
+const taskEditor = ref(null), taskName = ref(''), exporting = ref(false), exportStage = ref('')
 const settings = reactive({standard_hours:10,annual_leave_days:7})
 const statsCache = new Map()
 async function saveSettings() {
@@ -146,6 +185,19 @@ async function run(action, success = '') {
   catch(e) { error.value = e.name === 'TimeoutError' ? '请求超时，请稍后重试' : e instanceof TypeError ? '无法连接后端服务' : e.message; if(e.status === 401) emit('expired') }
   finally { busy.value = false }
 }
+async function fetchStatistics(year, includeInactive) {
+  const params = new URLSearchParams({year, include_inactive:includeInactive})
+  try {
+    return await request('statistics?' + params)
+  } catch (error) {
+    if (error.status !== 400 || !/^no available data for year \d+, only year between /i.test(error.message)) throw error
+    // 旧版后端的日历报错无法区分空年份，先核实该年份的工时数量。
+    params.set('page_size', '1')
+    const {total} = await request('records?' + params)
+    if (total === 0) return null
+    throw new Error('该年度的节假日数据尚不可用，暂时无法统计饱和度')
+  }
+}
 async function load() {
   clearTimeout(filterTimer)
   const current = ++generation
@@ -171,11 +223,12 @@ async function load() {
     }
     if(props.page === '首页总览') {
       if(props.user.role !== 'admin') return
-      const key = year+'-'+statsFilters.showInactive
+      const includeInactive = statsFilters.showInactive
+      const key = year+'-'+includeInactive
       const cached = statsCache.get(key)
       if(cached) { stats.value = cached.data; if(Date.now()-cached.at < 30000) return }
       else stats.value = null
-      const data = await request('statistics?' + new URLSearchParams({year,include_inactive:statsFilters.showInactive}))
+      const data = await fetchStatistics(year, includeInactive)
       if(current === generation) { stats.value = data; statsCache.set(key,{data,at:Date.now()}) }
       return
     }
@@ -200,19 +253,18 @@ async function load() {
   } finally { if(current === generation) busy.value = false }
 }
 let filterTimer
-function scheduleLoad() {
+function scheduleLoad(page) {
+  if (props.page !== page) return
   selected.value = []
   clearTimeout(filterTimer)
   generation++
-  if(['工时记录','用户管理','通用设置'].includes(props.page)) pagination.value.pageNumber = pagination.value.jump = 1
+  if(['工时记录','用户管理','通用设置'].includes(page)) pagination.value.pageNumber = pagination.value.jump = 1
   filterTimer = setTimeout(load, 250)
 }
-watch(() => [filterParams().toString(), recordFilters.pageSize], () => {
-  if(props.page === '工时记录') scheduleLoad()
-})
-watch(() => [userFilters.keyword, userFilters.showInactive, userFilters.pageSize, ...Object.values(userColumns), ...Object.values(userSort), ...Object.values(userExcluded).map(v => v.join('\u0000'))], scheduleLoad)
-watch(() => [taskFilters.keyword, taskFilters.name, taskFilters.pageSize, taskSort.name, taskExcluded.name.join('\u0000')], scheduleLoad)
-watch(() => [statsFilters.year, statsFilters.showInactive], scheduleLoad)
+watch(() => [filterParams().toString(), recordFilters.pageSize], () => scheduleLoad('工时记录'))
+watch(() => [userFilters.keyword, userFilters.showInactive, userFilters.pageSize, ...Object.values(userColumns), ...Object.values(userSort), ...Object.values(userExcluded).map(v => v.join('\u0000'))], () => scheduleLoad('用户管理'))
+watch(() => [taskFilters.keyword, taskFilters.name, taskFilters.pageSize, taskSort.name, taskExcluded.name.join('\u0000')], () => scheduleLoad('通用设置'))
+watch(() => [statsFilters.year, statsFilters.showInactive], () => scheduleLoad('首页总览'))
 function reset() {
   if(props.page === '用户管理') {
     Object.assign(userFilters, {keyword:'', showInactive:true})
@@ -224,7 +276,7 @@ function reset() {
     for(const field of Object.keys(recordExcluded)) recordExcluded[field]=[]
     recordFilters.showInactive=true
   }
-  scheduleLoad()
+  scheduleLoad(props.page)
 }
 function goToPage(value) {
   selected.value = []
@@ -346,12 +398,15 @@ watch(() => props.page, () => { selected.value = []; editor.value = null; taskEd
 onMounted(async () => {
   await run(async () => { taskTypes.value = (await request('options')).task_types })
   await load()
+  emit('ready')
 })
 </script>
 
 <template>
-  <section class="business" :class="{tabular: page === '工时记录' || page === '用户管理' || page === '通用设置'}">
-    <form v-if="page === '个人信息'" class="profile-form" @submit.prevent="saveProfile">
+  <section class="business" :class="{ 'overview-page': page === '首页总览' }">
+    <div v-if="page === '个人信息'" class="form-page">
+    <form class="profile-form" @submit.prevent="saveProfile">
+      <h2 class="panel-title">基本信息</h2>
       <p class="subtitle">完善姓名与职位，便于工时统计。</p>
       <label for="fixed-account">登录账号</label><input id="fixed-account" :value="user.username" disabled />
       <p class="field-help">账号不可修改。</p>
@@ -359,6 +414,15 @@ onMounted(async () => {
       <label for="profile-position">职位</label><input id="profile-position" v-model="profile.position" required maxlength="80" />
       <button class="primary submit" :disabled="busy">保存修改</button>
     </form>
+    <aside class="form-aside">
+      <h2>关于个人信息</h2>
+      <ul>
+        <li>登录账号由管理员统一开通，不能自行修改。</li>
+        <li>姓名会显示在工时记录与统计报表中。</li>
+        <li>职位用于区分岗位，请与实际保持一致。</li>
+      </ul>
+    </aside>
+    </div>
     <template v-else-if="page === '通用设置' && user.role === 'admin'">
       <form class="settings-form" @submit.prevent="saveSettings"><h2>工时统计设置</h2><div class="form-grid"><label>标准日工时（小时/天）<input v-model.number="settings.standard_hours" type="number" min="0.1" max="24" step="0.1" required /></label><label>年度年假总额（天/人/年）<input v-model.number="settings.annual_leave_days" type="number" min="0" max="365" step="0.5" required /></label></div><button class="primary" :disabled="busy">保存设置</button></form>
       <h2 class="settings-heading">任务设置</h2>
@@ -370,10 +434,10 @@ onMounted(async () => {
       </table></div></div>
     </template>
     <template v-else-if="page === '用户管理'">
-      <p class="subtitle">停用用户会保留全部历史工时及账号。</p>
-      <div class="filters"><label class="keyword">关键词<input id="user-search" v-model="userFilters.keyword" placeholder="账号、姓名、职位或状态" /></label><label class="checkbox"><input v-model="userFilters.showInactive" type="checkbox" />显示停用人员</label><button type="button" class="text-button" @click="reset">重置</button></div>
-      <div class="toolbar summary"><span>用户管理 · {{ filteredUsers.length }}位用户</span><div class="summary-actions"><button class="batch-delete batch-disable" :disabled="busy || !selectedActiveUsers.length" @click="deleteSelected(true)">批量停用</button><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button class="primary" :disabled="busy" @click="addingUser = true">添加用户</button></div></div>
-      <div class="table-scroll"><table class="users-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:30%" /><col /><col /><col /><col /><col style="width:190px" /></colgroup><thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页普通用户" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th><th v-for="[field,label] in [['username','账号'],['name','姓名'],['position','职位'],['role','角色'],['status','状态']]" :key="field"><div class="column-heading">{{ label }}<RecordColumnFilter :field="field" :label="label" :filters="userColumns" :sort="userSort" :excluded="userExcluded" :options="[...new Set(users.filter(u => userFilters.showInactive || u.is_active).map(u => userFields(u)[field]))].sort()" /></div></th><th title="操作">操作</th></tr></thead>
+      <p class="page-note">停用用户会保留全部历史工时及账号。</p>
+      <div class="filters"><label class="keyword">关键词<input id="user-search" v-model="userFilters.keyword" placeholder="账号、姓名、职位或状态" /></label><label class="checkbox"><input id="users-show-inactive" v-model="userFilters.showInactive" type="checkbox" />显示停用人员</label><button type="button" class="text-button" @click="reset">重置</button></div>
+      <div class="toolbar summary"><div class="summary-text"><span class="summary-label">用户管理</span><span class="summary-meta">{{ filteredUsers.length }} 位用户</span></div><div class="summary-actions"><button class="batch-delete batch-disable" :disabled="busy || !selectedActiveUsers.length" @click="deleteSelected(true)">批量停用</button><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button class="primary" :disabled="busy" @click="addingUser = true">添加用户</button></div></div>
+      <div class="table-scroll"><table class="users-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:30%" /><col /><col /><col /><col /><col style="width:190px" /></colgroup><thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页普通用户" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th><th v-for="[field,label] in [['username','账号'],['name','姓名'],['position','职位'],['role','角色'],['status','状态']]" :key="field"><div class="column-heading">{{ label }}<RecordColumnFilter :field="field" :label="label" :filters="userColumns" :sort="userSort" :excluded="userExcluded" :options="[...new Set(visibleUsers.map(u => userFields(u)[field]))].sort()" /></div></th><th title="操作">操作</th></tr></thead>
       <tbody><tr v-for="(target,index) in userRows" :key="target.id" :class="{inactive: !target.is_active}">
         <td class="selection-cell"><input v-model="selected" type="checkbox" :value="String(target.id)" :disabled="busy || target.role === 'admin'" :aria-label="'选择用户 '+target.name" /></td>
         <td class="serial" :title="(userFilters.pageNumber-1)*userFilters.pageSize+index+1">{{ (userFilters.pageNumber-1)*userFilters.pageSize+index+1 }}</td><td :title="target.username">{{ target.username }}</td><td :title="target.name">{{ target.name }}</td><td :title="target.position">{{ target.position }}</td><td :title="target.role === 'admin' ? '管理员' : '普通用户'">{{ target.role === 'admin' ? '管理员' : '普通用户' }}</td><td :title="target.is_active ? '正常' : '已停用'">{{ target.is_active ? '正常' : '已停用' }}</td>
@@ -383,11 +447,11 @@ onMounted(async () => {
     <template v-else-if="page === '工时记录'">
       <form class="filters" @submit.prevent>
         <label class="keyword">关键词<input v-model="recordFilters.keyword" maxlength="200" placeholder="在各列筛选结果中继续搜索" /></label>
-        <label v-if="user.role === 'admin'" class="checkbox"><input v-model="recordFilters.showInactive" type="checkbox" />显示停用人员</label><button type="button" class="text-button" @click="reset">重置</button>
+        <label v-if="user.role === 'admin'" class="checkbox"><input id="records-show-inactive" v-model="recordFilters.showInactive" type="checkbox" />显示停用人员</label><button type="button" class="text-button" @click="reset">重置</button>
       </form>
-      <p class="field-help">点击表头漏斗设置各列条件；日期范围留空时查询全部年份。</p>
+      <p class="field-help filter-note">点击表头漏斗设置各列条件；日期范围留空时查询全部年份。</p>
       <p v-if="filterError" class="filter-error" role="status">{{ filterError }}</p>
-      <div class="toolbar summary"><span>{{ user.role === 'admin' ? '全员' : '我的' }}工时明细 · {{ total }}条 / {{ hours }}小时</span><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button v-if="user.role === 'admin'" class="primary" :disabled="exporting" @click="openExport">导出年度统计</button><button class="primary" :disabled="busy" @click="openEditor(null)">新增记录</button></div></div>
+      <div class="toolbar summary"><div class="summary-text"><span class="summary-label">{{ user.role === 'admin' ? '全员' : '我的' }}工时明细</span><span class="summary-meta">{{ total }} 条 · {{ hours }} 小时</span></div><div class="summary-actions"><button class="batch-delete" :disabled="busy || !selectedRows.length" @click="deleteSelected()">批量删除</button><button v-if="user.role === 'admin'" class="primary" :disabled="exporting" @click="openExport">导出年度统计</button><button class="primary" :disabled="busy" @click="openEditor(null)">新增记录</button></div></div>
       <div class="table-scroll records-scroll" tabindex="0" role="region" aria-label="工时记录，可左右滚动"><table class="records-table"><colgroup><col style="width:40px" /><col style="width:52px" /><col style="width:116px" /><col v-if="user.role === 'admin'" style="width:88px" /><col style="width:166px" /><col style="width:104px" /><col style="width:360px" /><col style="width:84px" /><col style="width:108px" /><col style="width:220px" /><col style="width:132px" /></colgroup>
       <thead><tr><th class="selection-cell"><input type="checkbox" :checked="allSelected" :indeterminate="selectedRows.length > 0 && !allSelected" :disabled="busy || !selectableRows.length" aria-label="全选当前页工时记录" @change="selectAll($event.target.checked)" /></th><th class="serial" title="序号">序号</th>
         <th v-for="[field, label] in sortColumns" :key="field" class="record-heading" :class="{ 'compact-heading':field === 'hours' || field === 'code_lines' }"
@@ -407,32 +471,80 @@ onMounted(async () => {
       </tr><tr v-if="!rows.length"><td :colspan="user.role === 'admin' ? 11 : 10" class="empty-row">{{ busy ? '正在加载…' : '暂无符合条件的工时记录' }}</td></tr></tbody></table></div>
     </template>
     <template v-else-if="page === '首页总览' && user.role === 'admin'">
-      <div class="filters overview-filters"><label>统计年份<input v-model.number="statsFilters.year" type="number" min="1900" max="2100" /></label><label class="checkbox"><input v-model="statsFilters.showInactive" type="checkbox" />显示停用人员</label><p class="subtitle">与年度 XLSX 使用相同数据和统计口径</p></div>
+      <div class="filters overview-filters"><label>统计年份<input v-model.number="statsFilters.year" type="number" min="1900" max="2100" /></label><label class="checkbox"><input v-model="statsFilters.showInactive" type="checkbox" />显示停用人员</label></div>
       <template v-if="stats">
         <dl class="overview-totals" aria-label="年度统计摘要">
+          <div v-if="teamYearlySummary" class="overview-kpi-hero" :data-tone="saturationStatus(teamYearlySummary.saturation).tone">
+            <dt>
+              团队年度饱和度
+              <span class="kpi-pill">{{ saturationStatus(teamYearlySummary.saturation).text }}</span>
+            </dt>
+            <dd>{{ (teamYearlySummary.saturation * 100).toFixed(1) }}<small>%</small></dd>
+            <p class="kpi-sub">标准工时 {{ teamYearlySummary.expectedHours.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }} 小时</p>
+          </div>
           <div><dt>实际工时</dt><dd>{{ stats.totalHours.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) }} <small>小时</small></dd></div>
           <div><dt>统计人数</dt><dd>{{ stats.peopleCount.toLocaleString('zh-CN') }} <small>人</small></dd></div>
           <div><dt>项目数量</dt><dd>{{ stats.projectCount.toLocaleString('zh-CN') }} <small>个</small></dd></div>
           <div><dt>有效代码行</dt><dd>{{ stats.totalCodeLines.toLocaleString('zh-CN') }} <small>行</small></dd></div>
         </dl>
         <p class="field-help overview-note">饱和度：低于80%为黄色，80%–100%为绿色，高于100%为红色。年假计入实际工时，不计入项目投入和有效代码行。</p>
-        <div class="charts-grid">
-          <StatChart class="overview-trend" title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
-          <StatChart class="overview-task-share" title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
-          <StatChart title="月度实际工时" :rows="stats.teamMonthly" label="month" value="actualHours" kind="bar" unit="小时" />
-          <StatChart title="项目投入工时（不含年假）" :rows="stats.projects" label="project" value="hours" kind="bar" unit="小时" />
-          <StatChart title="个人年度饱和度" :rows="stats.personalYearly" label="person" value="saturation" kind="bar" unit="%" />
-          <StatChart title="个人月度饱和度" :rows="personalMonthRows" label="person" value="saturation" kind="bar" unit="%"><template #controls><label class="month-control">月份<ThemeSelect v-model="statsFilters.month" :options="monthOptions" label="个人月度饱和度月份" /></label></template></StatChart>
-          <StatChart title="项目有效代码行" :rows="stats.projects" label="project" value="codeLines" kind="bar" unit="行" />
+        <div class="overview-body">
+          <div class="charts-grid">
+            <StatChart id="chart-team-trend" class="overview-trend" title="团队月度饱和度" :rows="stats.teamMonthly" label="month" value="saturation" kind="line" unit="%" />
+            <StatChart id="chart-task-share" class="overview-task-share" title="任务类型工时占比" :rows="stats.tasks" label="taskType" value="share" kind="bar" unit="%" />
+            <StatChart id="chart-monthly-hours" title="月度实际工时" :rows="stats.teamMonthly" label="month" value="actualHours" kind="bar" unit="小时" />
+            <StatChart id="chart-project-hours" title="项目投入工时（不含年假）" :rows="stats.projects" label="project" value="hours" kind="bar" unit="小时" />
+            <StatChart id="chart-personal-yearly" title="个人年度饱和度" :rows="stats.personalYearly" label="person" value="saturation" kind="bar" unit="%" />
+            <StatChart id="chart-personal-monthly" title="个人月度饱和度" :rows="personalMonthRows" label="person" value="saturation" kind="bar" unit="%"><template #controls><label class="month-control">月份<ThemeSelect v-model="statsFilters.month" :options="monthOptions" label="个人月度饱和度月份" /></label></template></StatChart>
+            <StatChart id="chart-project-code" title="项目有效代码行" :rows="stats.projects" label="project" value="codeLines" kind="bar" unit="行" />
+          </div>
+          <aside class="overview-aside" aria-label="图表目录与年度洞察">
+            <section class="aside-card">
+              <h3>图表快捷目录</h3>
+              <nav class="chart-toc" aria-label="总览图表目录">
+                <button v-for="item in overviewAnchors" :key="item.id" type="button"
+                        :class="{ active: activeChartId === item.id }" @click="jumpToChart(item.id)">
+                  {{ item.label }}
+                </button>
+              </nav>
+            </section>
+            <section v-if="overviewInsights" class="aside-card">
+              <h3>年度自动洞察</h3>
+              <div class="insight-list">
+                <div class="insight-item">
+                  <span>饱和度峰值月份</span>
+                  <strong>{{ overviewInsights.peakMonth ? overviewInsights.peakMonth.month + ' · ' + overviewInsights.peakMonth.saturation : '暂无数据' }}</strong>
+                </div>
+                <div class="insight-item">
+                  <span>投入最高项目</span>
+                  <strong :title="overviewInsights.topProject?.name">{{ overviewInsights.topProject ? overviewInsights.topProject.name : '暂无数据' }}</strong>
+                  <small v-if="overviewInsights.topProject">{{ overviewInsights.topProject.hours }} 小时（占项目总投入 {{ overviewInsights.topProject.share }}）</small>
+                </div>
+                <div class="insight-item" :class="{ warn: overviewInsights.load.high > 0 || overviewInsights.load.low > 0 }">
+                  <span>人员年度负荷分布</span>
+                  <div class="load-chips">
+                    <em class="chip-high">超负荷 {{ overviewInsights.load.high }}</em>
+                    <em class="chip-ok">健康 {{ overviewInsights.load.ok }}</em>
+                    <em class="chip-low">偏低 {{ overviewInsights.load.low }}</em>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
         </div>
 
       </template>
       <p v-else-if="!busy && !error" class="empty-row">该年度暂无可统计的工时记录</p>
     </template>
     <div v-if="page === '工时记录' || page === '用户管理' || page === '通用设置'" class="pagination">
-      <label>每页<ThemeSelect v-model="pagination.pageSize" :options="sizeOptions" label="每页条数" /></label>
-      <span>共 {{ rowTotal }} 条</span><button :disabled="busy || pagination.pageNumber <= 1" @click="goToPage(pagination.pageNumber-1)">上一页</button><span>{{ pagination.pageNumber }} / {{ pageCount }}</span><button :disabled="busy || pagination.pageNumber >= pageCount" @click="goToPage(pagination.pageNumber+1)">下一页</button>
-      <form @submit.prevent="goToPage(pagination.jump)"><label>跳至<input v-model.number="pagination.jump" type="number" min="1" :max="pageCount" required />页</label><button :disabled="busy">跳转</button></form>
+      <label class="page-size">每页<ThemeSelect v-model="pagination.pageSize" :options="sizeOptions" label="每页条数" /></label>
+      <span class="pagination-total">共 {{ rowTotal }} 条</span>
+      <div class="pagination-pages">
+        <button class="page-button" :disabled="busy || pagination.pageNumber <= 1" @click="goToPage(pagination.pageNumber-1)">上一页</button>
+        <span class="page-indicator">{{ pagination.pageNumber }} / {{ pageCount }}</span>
+        <button class="page-button" :disabled="busy || pagination.pageNumber >= pageCount" @click="goToPage(pagination.pageNumber+1)">下一页</button>
+      </div>
+      <form class="pagination-jump" @submit.prevent="goToPage(pagination.jump)"><label>跳至<input v-model.number="pagination.jump" type="number" min="1" :max="pageCount" required />页</label><button class="page-button" :disabled="busy">跳转</button></form>
     </div>
     <ThemeDialog :open="editor !== null || addingUser" labelledby="dialog-title" @close="!busy && (editor = null, addingUser = false)">
         <div class="toolbar"><h2 id="dialog-title">{{ addingUser ? '添加用户' : editor === 'new' ? '新增工时' : '编辑工时' }}</h2><button :disabled="busy" class="close-button" type="button" aria-label="关闭窗口" title="关闭" @click="editor = null; addingUser = false"><span aria-hidden="true">×</span></button></div>
@@ -470,38 +582,191 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.business{min-width:0}
-.business.tabular{display:flex;flex-direction:column}
-.toolbar{display:flex;justify-content:space-between;align-items:center;gap:16px;margin:14px 0;flex-wrap:wrap;flex-shrink:0}
-.filters{display:flex;gap:12px;align-items:end;flex-wrap:wrap;margin:16px 0;flex-shrink:0}
-.filters label{margin:0;min-width:90px}
-.filters .keyword{flex:1;min-width:160px}
-.filters input{height:40px}
-.filters input[type=number]{width:100px}
-.filters button{height:40px}
-.checkbox{display:flex;align-items:center;gap:8px;white-space:nowrap;min-height:40px;font-weight:500}
-.checkbox input{width:16px;height:16px;margin:0;accent-color:#287646}
-.summary{background:var(--sage-soft);border-radius:10px;padding:10px 14px;font-weight:600}
-.summary-actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
-.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-top:8px;background:var(--surface)}
+.business {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+/* 总览页沿用原有的块级流与元素外边距，不参与列表页的间隔 */
+.business.overview-page {
+  display: block;
+}
+
+.page-note {
+  margin: 2px 0 -2px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.filter-note {
+  margin: -6px 0 -2px;
+}
+
+/* ---------- 筛选卡片 ---------- */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px 14px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.filters .keyword {
+  flex: 1 1 260px;
+  min-width: 200px;
+}
+
+.filters .checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--h-control);
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.filters input {
+  height: var(--h-control);
+  font-size: 13.5px;
+}
+
+.filters input[type=number] {
+  width: 108px;
+}
+
+.filters input[type=checkbox] {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--sage);
+}
+
+.filters > .text-button {
+  height: var(--h-control);
+  padding: 0 10px;
+}
+
+.filters:not(:has(.checkbox)) > .text-button:last-child {
+  margin-left: auto;
+}
+
+.filter-error {
+  margin: -4px 0 0;
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+/* ---------- 工具栏 ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+.summary {
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: linear-gradient(180deg, #f8fbf2, #f1f5e7);
+}
+
+.summary-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.summary-label {
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.summary-meta {
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-actions .primary,
+.batch-delete {
+  height: 34px;
+  padding: 0 15px;
+  font-size: 13px;
+}
+
+.batch-delete {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--danger-line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--danger);
+  font-weight: 600;
+  transition: background .15s, border-color .15s;
+}
+
+.batch-delete:hover:not(:disabled) {
+  background: var(--danger-soft);
+  border-color: #e4b3a9;
+}
+
+.batch-disable {
+  border-color: var(--warn-line);
+  color: var(--warn);
+}
+
+.batch-disable:hover:not(:disabled) {
+  background: var(--warn-soft);
+  border-color: #e3cd9c;
+}
+
+.table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
 .records-scroll{width:100%;min-width:0;overflow-x:auto}
 .records-table{table-layout:fixed;min-width:1470px}
 .users-table{table-layout:fixed;min-width:840px}
-.batch-delete{padding:11px 24px;background:#fde7e4;color:#b33529;border:1px solid #efc0ba;border-radius:6px;font-weight:600}
-.batch-delete:hover:not(:disabled){background:#f9d6d0}
-.batch-disable,td .text-button.disable-button{background:#fff4ce;color:#795300}
-.batch-disable{border-color:#ebd78e}
-.batch-disable:hover:not(:disabled){background:#ffebb0}
+
 th,td{padding:8px 12px;border-right:1px solid #e2e9e4;border-bottom:1px solid #e2e9e4;text-align:left;line-height:1.45}
 .compact-cell{padding-inline:8px}
 .record-heading{padding-inline:8px}
 .compact-heading{padding-inline:4px}
 .column-heading{display:flex;align-items:center;gap:2px;flex-wrap:nowrap;white-space:nowrap}
-.export-options{display:flex;align-items:end;gap:24px;flex-wrap:wrap}
-.export-options #export-year{width:120px}
-.export-options .checkbox input{width:16px;height:16px}
-.filter-error{color:#b33529;font-size:14px}
+
 th{background:var(--sage-dark);color:#fff;font-weight:500;white-space:nowrap;position:sticky;top:0;z-index:2;height:40px}
 td:not(.actions,.empty-row){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 tbody tr{background:#fff;transition:background .12s}
@@ -517,48 +782,282 @@ th.selection-cell{background:var(--sage-dark);z-index:3}
 .selection-cell input:disabled{cursor:default}
 .records-table .serial,.users-table .serial{left:40px}
 .actions{white-space:nowrap}
-td .text-button{background:#e0f1e5;color:#206b38;border-radius:5px;padding:4px 9px;margin:1px;font-size:13px}
+td .text-button{background:#e0f1e5;color:#206b38;border-radius:5px;padding:4px 9px;margin:1px;font-size:13px;text-decoration:none}
+td .text-button:hover:not(:disabled){background:#e0f1e5;filter:brightness(.95);text-decoration:none}
 td .text-button.danger{background:#fde7e4;color:#b33529;margin-left:5px}
-.text-button:hover{text-decoration:none;filter:brightness(.96)}
+td .text-button.danger:hover:not(:disabled){background:#fde7e4}
+td .text-button:hover{filter:brightness(.96)}
 .empty-row{text-align:center;padding:26px;color:var(--muted)}
-.pagination{align-self:stretch;display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:12px;margin:10px 0 0;flex:0 0 auto;font-size:14px}
-.pagination label,.pagination form{display:flex;align-items:center;gap:7px;margin:0}
-.pagination :deep(.theme-select){width:86px}
-.pagination :deep(.select-trigger){height:34px;padding:5px 9px}
-.pagination input{width:62px;height:34px;padding:5px}
-.pagination button{border:1px solid #d0e0d5;border-radius:5px;padding:5px 10px;background:#f7fbf8}
-.profile-form{max-width:500px}
-.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
-:deep(.theme-dialog) form{margin-top:8px}
-:deep(.theme-dialog) label{margin:14px 0 7px}
-:deep(.theme-dialog) input{height:40px}
-:deep(.theme-dialog) .toolbar{margin:0}
-:deep(.theme-dialog) h2{font-size:21px}
-.confirmation-message{margin:22px 0;line-height:1.8}
-.confirmation-actions{display:flex;justify-content:flex-end;gap:12px}
-.overview-filters{align-items:center;gap:10px 18px;margin:0 0 14px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
-.overview-filters label{display:flex;align-items:center;gap:9px}
-.overview-filters .subtitle{margin-left:auto}
-.overview-totals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:0;border:1px solid var(--line);border-radius:14px;background:var(--surface);font-variant-numeric:tabular-nums}
-.overview-totals>div{min-width:0;padding:13px 17px}
-.overview-totals>div+div{border-inline-start:1px solid var(--line)}
-.overview-totals dt{color:var(--muted);font-size:13px;font-weight:600}
-.overview-totals dd{margin:2px 0 0;font-size:clamp(19px,2.25vw,29px);line-height:1.3;font-weight:700;overflow-wrap:anywhere}
-.overview-totals small{color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
-.overview-note{margin:10px 0}
-.charts-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
-.charts-grid>*{grid-column:span 6}
-.charts-grid>.overview-trend{grid-column:span 7}
-.charts-grid>.overview-task-share{grid-column:span 5}
-.overview-task-share :deep(.bars){max-height:265px}
-.month-control{display:flex;align-items:center;gap:8px;margin:0;font-size:13px}.month-control :deep(.theme-select){width:90px}.month-control :deep(.select-trigger){height:34px;padding:5px 9px}
-.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-@media(max-width:950px){.charts-grid{grid-template-columns:minmax(0,1fr)}.charts-grid>*,.charts-grid>.overview-trend,.charts-grid>.overview-task-share{grid-column:auto}}
-@media(max-width:600px){.form-grid{grid-template-columns:1fr}.filters .keyword{flex-basis:100%}.pagination{justify-content:flex-start}}
 
+td .text-button.green-button{background:#206d37;color:#fff}
+/* ---------- 分页 ---------- */
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pagination label,
+.pagination form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.pagination :deep(.theme-select) {
+  width: 84px;
+}
+
+.pagination :deep(.select-trigger) {
+  height: 32px;
+  padding: 0 9px;
+  font-size: 12.5px;
+}
+
+.pagination-total {
+  padding-right: 2px;
+}
+
+.pagination-pages {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-indicator {
+  min-width: 58px;
+  color: var(--ink-2);
+  font-weight: 600;
+  text-align: center;
+}
+
+.page-button {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background .15s, border-color .15s, color .15s;
+}
+
+.page-button:hover:not(:disabled) {
+  border-color: var(--sage-300);
+  background: var(--sage-50);
+  color: var(--sage-dark);
+}
+
+.pagination-jump input {
+  width: 56px;
+  height: 32px;
+  min-height: 0;
+  padding: 0 8px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+/* ---------- 表单页 ---------- */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+}
+
+.profile-form {
+  max-width: 560px;
+}
+
+.overview-filters{align-items:center;gap:12px 24px;margin:0 0 14px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.overview-filters label{flex-direction:row;align-items:center;gap:10px;color:var(--ink-2);font-size:13px;white-space:nowrap}
+.overview-filters .checkbox{margin:0;min-height:var(--h-control)}
+.overview-totals{display:grid;grid-template-columns:1.25fr repeat(4,minmax(0,1fr));gap:14px;margin:0;font-variant-numeric:tabular-nums}
+.overview-totals>div{position:relative;display:flex;flex-direction:column;justify-content:center;min-width:0;padding:16px 18px;border:1px solid var(--line);border-radius:var(--r-lg);background:linear-gradient(155deg,#ffffff 0%,#f3f7ee 100%);box-shadow:0 2px 8px #1c31260a,0 1px 0 #ffffff inset;transition:border-color .18s,box-shadow .18s,transform .18s}
+.overview-totals>div:hover{border-color:var(--sage-200);box-shadow:0 6px 16px #1c312612;transform:translateY(-1px)}
+.overview-totals .overview-kpi-hero{border-color:var(--sage-200);background:linear-gradient(148deg,#f7fbf2 0%,#eaf3e2 100%)}
+.overview-totals .overview-kpi-hero[data-tone="low"]{border-color:#e5d5a3;background:linear-gradient(148deg,#fdfcf5 0%,#f8f2dc 100%)}
+.overview-totals .overview-kpi-hero[data-tone="high"]{border-color:#e9c3bc;background:linear-gradient(148deg,#fef9f8 0%,#fae9e6 100%)}
+.overview-totals dt{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:12.5px;font-weight:600;letter-spacing:.01em}
+.overview-totals dt::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--sage-light);flex:none}
+.overview-totals .overview-kpi-hero[data-tone="ok"] dt::before{background:#267846}
+.overview-totals .overview-kpi-hero[data-tone="low"] dt::before{background:#b59842}
+.overview-totals .overview-kpi-hero[data-tone="high"] dt::before{background:#d32f2f}
+.overview-totals>div:nth-child(2) dt::before{background:#5a8f7b}
+.overview-totals>div:nth-child(3) dt::before{background:#6d9458}
+.overview-totals>div:nth-child(4) dt::before{background:#4b7c63}
+.overview-totals>div:nth-child(5) dt::before{background:#3f6a52}
+.kpi-pill{margin-left:auto;padding:1px 7px;border-radius:var(--r-pill);background:#e3efe6;color:#24683e;font-size:11px;font-weight:600;line-height:1.5}
+.overview-kpi-hero[data-tone="low"] .kpi-pill{background:#f3e7c2;color:#826213}
+.overview-kpi-hero[data-tone="high"] .kpi-pill{background:#f7dcd7;color:#a82e24}
+.overview-totals dd{margin:6px 0 0;color:var(--ink);font-size:clamp(20px,2.2vw,28px);line-height:1.22;font-weight:700;overflow-wrap:anywhere}
+.overview-totals small{margin-left:3px;color:var(--muted);font-size:12px;font-weight:500;white-space:nowrap}
+.kpi-sub{margin-top:4px;color:var(--muted);font-size:11.5px;line-height:1.4}
+.overview-note{margin:10px 0 12px}
+.overview-body{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:18px;align-items:start}
+.charts-grid{display:flex;flex-direction:column;gap:16px;min-width:0}
+.charts-grid :deep(.chart-section){scroll-margin-top:18px}
+.overview-task-share :deep(.bars){max-height:320px}
+.overview-aside{position:sticky;top:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.aside-card{padding:15px 16px;border:1px solid var(--line);border-radius:var(--r-lg);background:linear-gradient(180deg,#ffffff 0%,#f7faf4 100%);box-shadow:0 2px 8px #1c31260a,0 1px 0 #ffffff inset}
+.aside-card h3{font-size:13.5px;color:var(--ink);margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e8efe2}
+.chart-toc{display:flex;flex-direction:column;gap:3px}
+.chart-toc button{display:flex;align-items:center;gap:8px;width:100%;padding:7px 10px;border-radius:var(--r-sm);color:var(--muted);font-size:12.5px;font-weight:500;text-align:left;transition:background .15s,color .15s}
+.chart-toc button::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--sage-300);flex:none;transition:background .15s,transform .15s}
+.chart-toc button:hover{background:var(--sage-50);color:var(--ink)}
+.chart-toc button.active{background:#e7f2e2;color:var(--sage-dark);font-weight:600}
+.chart-toc button.active::before{background:var(--sage);transform:scale(1.25)}
+.insight-list{display:flex;flex-direction:column;gap:10px}
+.insight-item{padding:10px 12px;border:1px solid #e4ece0;border-radius:var(--r-md);background:#f9fcf6;font-variant-numeric:tabular-nums}
+.insight-item.warn{border-color:#eddcb2;background:#fdfaf0}
+.insight-item span{display:block;color:var(--muted);font-size:11.5px}
+.insight-item strong{display:block;margin-top:3px;color:var(--ink);font-size:13.5px;line-height:1.4;overflow-wrap:anywhere}
+.insight-item small{display:block;margin-top:2px;color:var(--muted);font-size:11.5px}
+.load-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.load-chips em{font-style:normal;padding:2px 8px;border-radius:var(--r-pill);font-size:11.5px;font-weight:600}
+.chip-high{background:#fae2de;color:#a82e24}
+.chip-ok{background:#e3efe6;color:#24683e}
+.chip-low{background:#f5eac9;color:#826213}
+.month-control{display:flex;align-items:center;gap:8px;margin:0;font-size:13px}.month-control :deep(.theme-select){width:90px}.month-control :deep(.select-trigger){height:34px;padding:5px 9px}
+
+@media(max-width:1120px){.overview-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-totals .overview-kpi-hero{grid-column:1/-1}.overview-body{grid-template-columns:minmax(0,1fr)}.overview-aside{position:static}}
+@media(max-width:520px){.overview-totals{grid-template-columns:minmax(0,1fr)}}
+/* ---------- 通用设置 ---------- */
 .settings-form{max-width:650px;margin:20px 0 32px}.settings-form h2,.settings-heading{font-size:20px}.settings-form button{margin-top:18px}
-.export-progress{text-align:center;padding:16px 4px}.export-progress p{margin:18px 0}.export-progress progress{display:block;width:100%;height:10px;accent-color:#287646}.export-progress progress::-webkit-progress-bar{background:#e2efe6;border-radius:6px}.export-progress progress::-webkit-progress-value{background:#287646;border-radius:6px}
+
 .task-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.tasks-table{table-layout:fixed;width:100%;min-width:360px}.tasks-table .serial{left:40px}
 @media(max-width:900px){.task-columns{grid-template-columns:1fr}}
-td .text-button.green-button{background:#206d37;color:#fff}
+
+/* ---------- 弹窗 ---------- */
+:deep(.theme-dialog) form {
+  margin-top: 6px;
+}
+
+:deep(.theme-dialog) label {
+  margin: 14px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+:deep(.theme-dialog) input {
+  height: var(--h-control);
+  min-height: 0;
+}
+
+:deep(.theme-dialog) .toolbar {
+  margin: 0 0 2px;
+}
+
+:deep(.theme-dialog) h2 {
+  font-size: 18px;
+}
+
+.confirmation-message {
+  margin: 14px 0 4px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.export-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 22px;
+}
+
+.export-options #export-year {
+  width: 120px;
+}
+
+.export-options .checkbox {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  min-height: var(--h-control);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.export-options .checkbox input {
+  width: 15px;
+  height: 15px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--sage);
+}
+
+.export-progress {
+  padding: 6px 2px 2px;
+  text-align: center;
+}
+
+.export-progress p {
+  margin: 14px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.export-progress progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-bottom: 4px;
+  accent-color: var(--sage);
+}
+
+.export-progress progress::-webkit-progress-bar {
+  border-radius: var(--r-pill);
+  background: var(--sage-100);
+}
+
+.export-progress progress::-webkit-progress-value {
+  border-radius: var(--r-pill);
+  background: var(--sage);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .filters .keyword {
+    flex-basis: 100%;
+  }
+  .filters .checkbox {
+    margin-left: 0;
+  }
+  .pagination {
+    justify-content: flex-start;
+  }
+}
 </style>

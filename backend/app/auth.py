@@ -48,8 +48,12 @@ def login(body: LoginInput, request: Request, response: Response, db: Session = 
     user = db.scalar(select(User).where(User.username == body.username))
     stored = user.password_hash if user else request.app.state.dummy_password
     valid = verify_password(body.password, stored)
-    if not user or not valid or not user.is_active:
-        raise HTTPException(401, "账号或密码错误，或账号已停用")
+    if not user:
+        raise HTTPException(401, "账号不存在")
+    if not user.is_active:
+        raise HTTPException(401, "账号已停用")
+    if not valid:
+        raise HTTPException(401, "账号与密码不匹配")
     now = datetime.now(CHINA)
     midnight = (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     expires = midnight.astimezone(timezone.utc)

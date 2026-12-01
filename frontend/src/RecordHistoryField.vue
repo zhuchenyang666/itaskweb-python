@@ -101,25 +101,27 @@ async function onKeydown(event) {
 <style scoped>
 .history-field { position: relative; min-width: 0; }
 .history-field input:not(:focus) { text-overflow: ellipsis; }
-textarea { font: inherit; color: inherit; background: #fff; border: 1px solid #d9e2dc; border-radius: 6px; width: 100%; padding: 10px; display: block; min-height: 70px; resize: vertical; }
+textarea { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); width: 100%; padding: 9px 12px; display: block; min-height: 72px; resize: vertical; line-height: 1.6; transition: border-color .15s, box-shadow .15s; }
+textarea:hover { border-color: var(--sage-300); }
+textarea:focus { outline: none; border-color: var(--sage-light); box-shadow: 0 0 0 3px #57866a1f; }
 .history-options {
   position: absolute;
   z-index: 20;
   top: calc(100% + 4px);
   inset-inline: 0;
-  max-height: min(120px, 25dvh);
+  max-height: min(148px, 26dvh);
   overflow: auto;
   overscroll-behavior: contain;
   list-style: none;
   margin: 0;
   padding: 5px;
-  background: #fff;
-  border: 1px solid #cce1d2;
-  border-radius: 7px;
-  box-shadow: 0 5px 18px #244e341c;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-2);
 }
 .opens-up .history-options { top: auto; bottom: calc(100% + 4px); }
-.history-status { padding: 9px 12px; color: #426951; font-size: 14px; pointer-events: none; }
-.history-options li { padding: 7px 14px; border-radius: 4px; cursor: pointer; color: #31543b; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.history-options li:hover, .history-options li[aria-selected="true"] { background: #287646; color: #fff; }
+.history-status { padding: 9px 12px; color: var(--muted); font-size: 12.5px; pointer-events: none; }
+.history-options li { padding: 6px 11px; border-radius: var(--r-xs); cursor: pointer; color: var(--ink-2); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history-options li:hover, .history-options li[aria-selected="true"] { background: var(--sage); color: #fff; }
 </style>
