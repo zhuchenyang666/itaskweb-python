@@ -70,7 +70,7 @@ function blur(event) {
 .select-trigger:focus-visible{outline:none;border-color:var(--action-light);box-shadow:0 0 0 3px #4f945229}
 .chevron{width:6px;height:6px;flex-shrink:0;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translate(-2px,-2px)}
 .select-trigger:hover .chevron{border-color:var(--action)}
-.select-options{position:absolute;top:calc(100% + 5px);left:0;z-index:20;min-width:100%;width:max-content;max-width:300px;max-height:232px;overflow:auto;list-style:none;margin:0;padding:5px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-2)}
+.select-options{position:absolute;top:calc(100% + 5px);left:0;z-index:20;min-width:100%;width:max-content;max-width:300px;max-height:232px;overflow:auto;list-style:none;margin:0;padding:5px;background:var(--glass-bg);background-clip:padding-box;backdrop-filter:blur(16px) saturate(1.12);border:1px solid var(--card-hairline-hover);border-radius:12px;box-shadow:var(--shadow-float)}
 .select-options.upward{top:auto;bottom:calc(100% + 5px)}
 .select-options li{padding:6px 11px;border-radius:var(--r-xs);cursor:pointer;font-size:13.5px;color:var(--ink-2);white-space:normal;transition:background .12s,color .12s}
 .select-options li[aria-selected=true]{background:var(--action-50);color:var(--action-dark);font-weight:600}

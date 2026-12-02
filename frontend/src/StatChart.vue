@@ -106,8 +106,8 @@ function display(v) { return props.unit === '%' ? (Number(v)*100).toFixed(1)+'%'
 </section>
 </template>
 <style scoped>
-.chart-section{min-width:0;padding:16px 18px 17px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,#ffffff 0%,#f7faf4 100%);box-shadow:0 2px 8px #1c31260a,0 1px 0 #ffffff inset;container-type:inline-size;transition:border-color .18s,box-shadow .18s}
-.chart-section:hover{border-color:var(--sage-200);box-shadow:0 6px 18px #1c312612,0 1px 0 #ffffff inset}
+.chart-section{min-width:0;padding:18px 20px 19px;border:1px solid var(--card-hairline);border-radius:var(--r-card);background:var(--card-bg);background-clip:padding-box;box-shadow:var(--shadow-card);container-type:inline-size;transition:transform .24s cubic-bezier(.22,1,.36,1),border-color .2s ease,box-shadow .24s cubic-bezier(.22,1,.36,1)}
+.chart-section:hover{border-color:var(--card-hairline-hover);box-shadow:var(--shadow-card-hover);transform:translateY(-2px)}
 .chart-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:13px;padding-bottom:10px;border-bottom:1px solid #e8efe2}
 .chart-section h2{display:flex;align-items:center;gap:8px;font-size:15.5px;letter-spacing:0}
 .chart-section h2 svg{flex:none;color:var(--sage)}
@@ -125,7 +125,7 @@ function display(v) { return props.unit === '%' ? (Number(v)*100).toFixed(1)+'%'
 .trend-plot .active-month{fill:var(--ink);font-weight:700}
 .trend-dot{transition:r .12s ease}
 .trend-hit{cursor:pointer}
-.trend-tooltip{position:absolute;z-index:5;pointer-events:none;transform:translate(12px,-50%);min-width:146px;padding:9px 12px;border:1px solid var(--sage-200);border-radius:10px;background:#fffffffa;box-shadow:0 10px 26px #1c31261f;font-size:12.5px;font-variant-numeric:tabular-nums;backdrop-filter:blur(6px)}
+.trend-tooltip{position:absolute;z-index:5;pointer-events:none;transform:translate(12px,-50%);min-width:146px;padding:9px 12px;border:1px solid var(--card-hairline-hover);border-radius:12px;background:var(--glass-bg);background-clip:padding-box;box-shadow:var(--shadow-float);font-size:12.5px;font-variant-numeric:tabular-nums;backdrop-filter:blur(16px) saturate(1.12)}
 .trend-tooltip.align-right{transform:translate(calc(-100% - 12px),-50%)}
 .tooltip-title{color:var(--muted);font-size:11.5px;font-weight:600;margin-bottom:4px}
 .tooltip-metric{display:flex;align-items:center;gap:6px;color:var(--ink)}

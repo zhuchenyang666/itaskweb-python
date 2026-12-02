@@ -101,7 +101,7 @@ function clear() {
 .filter-trigger{display:inline-flex;align-items:center;flex-shrink:0;padding:3px;margin-left:3px;border-radius:var(--r-xs);color:#93a898;transition:background .12s,color .12s}
 .filter-trigger:hover{background:var(--sage-50);color:var(--sage-dark)}
 .filter-trigger.active{background:var(--sage-100);color:var(--sage-dark)}
-.column-filter{position:fixed;inset:auto;margin:0;width:304px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--surface);color:var(--ink);box-shadow:var(--shadow-3);font-size:13px;line-height:1.6;font-weight:400;white-space:normal;text-align:left}
+.column-filter{position:fixed;inset:auto;margin:0;width:304px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow:auto;padding:14px;border:1px solid var(--card-hairline-hover);border-radius:14px;background:var(--glass-bg);background-clip:padding-box;backdrop-filter:blur(18px) saturate(1.12);color:var(--ink);box-shadow:var(--shadow-float);font-size:13px;line-height:1.6;font-weight:400;white-space:normal;text-align:left}
 .date-filter{width:404px}
 .filter-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:2px}
 .filter-heading b{font-size:13.5px}

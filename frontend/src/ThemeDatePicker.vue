@@ -123,7 +123,7 @@ function onKeydown(event) {
 .date-trigger:hover { border-color: var(--action-200); background: var(--action-50); }
 .date-trigger:focus-visible { outline: none; border-color: var(--action-light); box-shadow: 0 0 0 3px #4f945229; }
 .date-trigger svg { flex: none; color: var(--action); }
-.date-calendar { position: absolute; top: calc(100% + 6px); left: 0; z-index: 25; width: min(296px, 100%); padding: 10px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-2); font-size: 13.5px; }
+.date-calendar { position: absolute; top: calc(100% + 6px); left: 0; z-index: 25; width: min(296px, 100%); padding: 10px; background: var(--glass-bg); background-clip: padding-box; backdrop-filter: blur(16px) saturate(1.12); color: var(--ink); border: 1px solid var(--card-hairline-hover); border-radius: 14px; box-shadow: var(--shadow-float); font-size: 13.5px; }
 .date-navigation { display: grid; grid-template-columns: 26px minmax(46px, 1fr) minmax(58px, 1.25fr) 26px; gap: 4px; align-items: center; margin-bottom: 8px; }
 .date-navigation button { display: grid; place-items: center; height: 28px; padding: 0; font-size: 18px; color: var(--action-dark); background: var(--surface-2); border-radius: var(--r-xs); transition: background .15s; }
 .date-navigation button:hover:not(:disabled) { background: var(--action-100); }

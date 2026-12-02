@@ -71,7 +71,7 @@ itaskweb-python/
   - 健康（80%–100%）：深翠绿 `#267846` / `#1f5f38`
   - 偏低（<80%）：暖琥珀黄 `--warn: #8a6218` / `--warn-soft: #fdf6e4`
   - 超负荷（>100%）/ 危险：`--danger: #b23c2c` / `--danger-soft: #fdeeea`
-- **浅色 macOS 悬浮卡片令牌**：`--r-card: 18px`、`--card-bg`、`--card-hairline`、`--card-hairline-hover`、`--card-highlight`、`--shadow-card`、`--shadow-card-hover`
+- **浅色 macOS 液态悬浮令牌**：`--r-card: 18px`、`--card-bg`、`--glass-bg`、`--card-hairline`、`--card-hairline-hover`、`--card-highlight`、`--shadow-card`、`--shadow-card-hover`、`--shadow-float`、`--shadow-dialog`
 
 ---
 
@@ -84,13 +84,17 @@ itaskweb-python/
 4. **窗口/代码块装饰圆点约定**：代码块、终端或独立预览窗口类卡片可在左上角搭配 macOS 红黄绿三色圆点装饰；**数据指标卡（如总览 KPI 卡）禁用红黄绿装饰点**，避免与「红=超负荷 / 黄=偏低 / 绿=健康」的饱和度业务语义混淆。
 
 ### 演进状态与跨主机交接锚点
-- [x] **首页总览顶部 5 张年度指标卡**（`BusinessView.vue` `.overview-totals > div` 及 `.overview-kpi-hero` 三态饱和度主卡，复用 `style.css` `--r-card` / `--card-bg` / `--card-hairline` / `--shadow-card`）
-- [ ] **待后续按需演进（精确选择器锚点）**：
-  - 总览图表卡：`frontend/src/StatChart.vue` `.chart-section`（L109–L111）
-  - 总览右侧吸顶目录与自动洞察卡：`frontend/src/BusinessView.vue` `.aside-card`（L983）与 `.insight-item`（L992）
-  - 总览与列表筛选栏：`frontend/src/BusinessView.vue` `.overview-filters`（L950）及 `.filters`（L663）
-  - 账户改密与个人信息表单卡：`frontend/src/style.css` `.form-aside` / `.password-form` / `.profile-form`（L1040–L1080）
-- **换机接力约定**：另一台工作主机拉取最新 `main` 后，AI 直接读取根目录 `AGENTS.md` + `DESIGN.md` 并结合上方行号按需读取目标组件即可继续推进，无需重复全仓摸底；每次阶段性完成后同步更新本节进度。
+- [x] **首页总览顶部 5 张年度指标卡**（`BusinessView.vue` `.overview-totals > div` 及 `.overview-kpi-hero` 三态饱和度主卡）
+- [x] **全站页面卡片与表单容器统一**：
+  - 总览图表卡与悬浮 Tooltip（`StatChart.vue` `.chart-section` / `.trend-tooltip`）
+  - 总览右侧吸顶目录与自动洞察卡（`BusinessView.vue` `.aside-card` / `.insight-item`）
+  - 页头横幅、筛选栏、汇总栏、数据表格外框、通用设置卡片（`style.css` `.workspace-header`；`BusinessView.vue` `.filters` / `.overview-filters` / `.summary` / `.table-scroll` / `.settings-form`）
+  - 账户改密与个人信息表单卡及说明卡（`style.css` `.password-form` / `.profile-form` / `.form-aside`）
+- [x] **全站弹窗与弹出浮层液态玻璃统一**：
+  - 全部居中弹窗（新增/编辑工时、添加用户、编辑任务、导出配置/进度、删除确认、版本公告、登录反馈：`ThemeDialog.vue` `.theme-dialog` + `App.vue`，不加红黄绿圆点）
+  - 全部小型浮层（`RecordColumnFilter.vue`、`ThemeSelect.vue`、`ThemeDatePicker.vue`、`RecordHistoryField.vue`、`ToastHost.vue`）
+- **悬停动效约定**：浏览型卡片（KPI 卡、图表卡、洞察目录卡、表单说明卡）悬停轻抬 `-2px`；表格、筛选栏、表单与弹窗悬停保持静止，防止交互抖动。
+- **换机接力约定**：另一台工作主机拉取最新 `main` 后，AI 直接读取根目录 `AGENTS.md` + `DESIGN.md` 即可掌握全站液态悬浮卡片体系，无需重复摸底。
 
 ---
 

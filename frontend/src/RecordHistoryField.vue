@@ -115,10 +115,12 @@ textarea:focus { outline: none; border-color: var(--sage-light); box-shadow: 0 0
   list-style: none;
   margin: 0;
   padding: 5px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-md);
-  box-shadow: var(--shadow-2);
+  background: var(--glass-bg);
+  background-clip: padding-box;
+  backdrop-filter: blur(16px) saturate(1.12);
+  border: 1px solid var(--card-hairline-hover);
+  border-radius: 12px;
+  box-shadow: var(--shadow-float);
 }
 .opens-up .history-options { top: auto; bottom: calc(100% + 4px); }
 .history-status { padding: 9px 12px; color: var(--muted); font-size: 12.5px; pointer-events: none; }

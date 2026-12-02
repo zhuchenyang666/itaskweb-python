@@ -353,7 +353,7 @@ onUnmounted(() => {
               @click="versionDialog = true">
         <img src="/version.png" alt=""/><span>{{ version }}</span>
       </button>
-      <ThemeDialog class="version-announcement" :open="versionDialog" labelledby="version-title" @close="versionDialog = false">
+      <ThemeDialog :open="versionDialog" labelledby="version-title" @close="versionDialog = false">
         <div class="version-heading"><h2 id="version-title">更新公告 · {{ version }}</h2>
           <button type="button" class="close-button" aria-label="关闭更新公告" @click="versionDialog = false">×</button>
         </div>
@@ -440,15 +440,7 @@ onUnmounted(() => {
 :global(.theme-dialog.auth-feedback-dialog) {
   width: min(408px, calc(100% - 32px));
   padding: 10px;
-  border-radius: 18px;
-  border-color: #ffffffcc;
-  background: linear-gradient(155deg, #fbfdf7, #eef5e6);
-  box-shadow: 0 26px 60px #1e39264a;
-}
-
-:global(.theme-dialog.auth-feedback-dialog::backdrop) {
-  background: #1a2e222b;
-  backdrop-filter: blur(2px);
+  background: linear-gradient(155deg, rgb(252 254 249 / .95), rgb(238 245 230 / .9));
 }
 
 .login-progress-wave {
@@ -564,11 +556,6 @@ onUnmounted(() => {
 
 .version-heading h2 {
   font-size: 19px;
-}
-
-:global(.theme-dialog.version-announcement) {
-  background: var(--surface);
-  border-color: var(--line);
 }
 
 .version-notes {
