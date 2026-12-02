@@ -93,6 +93,10 @@ itaskweb-python/
 - [x] **全站弹窗与弹出浮层液态玻璃统一**：
   - 全部居中弹窗（新增/编辑工时、添加用户、编辑任务、导出配置/进度、删除确认、版本公告、登录反馈：`ThemeDialog.vue` `.theme-dialog` + `App.vue`，不加红黄绿圆点）
   - 全部小型浮层（`RecordColumnFilter.vue`、`ThemeSelect.vue`、`ThemeDatePicker.vue`、`RecordHistoryField.vue`、`ToastHost.vue`）
+- [x] **导航页切换三层联动轻浮现过渡与滚动复位（`v20261202`）**：
+  - 侧栏选中态毛玻璃胶囊平滑过渡（`style.css` `.sidebar nav a::before`）
+  - 页头横幅稳框换图（`App.vue` 预加载 + 重叠交叉淡入淡出与标题微浮现）
+  - 主体内容区统一 `page-fade-rise` 轻浮现淡入（`BusinessView.vue`，含 `#account` 插槽）与 `@after-leave` 自动复位滚动条至顶部；常态不残留 `transform`/`will-change`，保护首页总览右侧 `sticky` 吸顶
 - **悬停动效约定**：浏览型卡片（KPI 卡、图表卡、洞察目录卡、表单说明卡）悬停轻抬 `-2px`；表格、筛选栏、表单与弹窗悬停保持静止，防止交互抖动。
 - **换机接力约定**：另一台工作主机拉取最新 `main` 后，AI 直接读取根目录 `AGENTS.md` + `DESIGN.md` 即可掌握全站液态悬浮卡片体系，无需重复摸底。
 

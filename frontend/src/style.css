@@ -877,29 +877,46 @@ input[type=number] {
 }
 
 .sidebar nav a {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: default;
   min-height: 42px;
   padding: 8px 11px;
+  border: 1px solid transparent;
   border-radius: var(--r-md);
   color: #d3e2d5;
   font-size: 13.5px;
   white-space: nowrap;
   user-select: none;
-  transition: background .15s, color .15s;
+  transition: background-color .18s ease, border-color .22s cubic-bezier(.22, 1, .36, 1), color .2s cubic-bezier(.22, 1, .36, 1), box-shadow .22s cubic-bezier(.22, 1, .36, 1), transform .18s cubic-bezier(.22, 1, .36, 1);
+}
+
+.sidebar nav a::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(135deg, #f3faf0eb 0%, #deeed8e0 100%);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: scale(.97);
+  transition: opacity .22s cubic-bezier(.22, 1, .36, 1), transform .22s cubic-bezier(.22, 1, .36, 1);
+  pointer-events: none;
 }
 
 .sidebar nav svg {
   flex: none;
   color: #a9c4ae;
-  transition: color .15s;
+  transition: color .2s cubic-bezier(.22, 1, .36, 1), transform .2s cubic-bezier(.22, 1, .36, 1);
 }
 
 @media (hover: hover) {
   .sidebar nav a:not([aria-current]):hover {
-    background: #ffffff14;
+    background-color: #ffffff14;
     color: #fff;
   }
   .sidebar nav a:not([aria-current]):hover svg {
@@ -907,17 +924,25 @@ input[type=number] {
   }
 }
 
+.sidebar nav a:not([aria-current]):active {
+  transform: scale(.985);
+}
+
 .sidebar nav a[aria-current='page'] {
-  background: linear-gradient(135deg, #f3faf0eb 0%, #deeed8e0 100%);
   color: #183726;
   font-weight: 600;
-  border: 1px solid #ffffffa8;
-  backdrop-filter: blur(8px);
+  border-color: #ffffffa8;
   box-shadow: 0 4px 14px #10261938, 0 1px 0 #ffffffcc inset;
+}
+
+.sidebar nav a[aria-current='page']::before {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .sidebar nav a[aria-current='page'] svg {
   color: var(--sage-dark);
+  transform: scale(1.04);
 }
 
 .sidebar :is(a, button):focus-visible {
@@ -1270,6 +1295,10 @@ input[type=number] {
   .forest-leaf,
   .forest-rabbit {
     display: none;
+  }
+  .sidebar nav a::before {
+    transition: none !important;
+    transform: none !important;
   }
   * {
     transition: none !important;

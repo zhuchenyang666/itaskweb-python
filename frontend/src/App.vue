@@ -52,7 +52,7 @@ const authTitle = computed(() => {
   if (authStage.value === 'farewell') return feedbackName.value ? `拜拜咯，${feedbackName.value}~` : '拜拜咯~'
   return authStage.value === 'failure' ? loginFailure.value : '正在返回首页…'
 })
-const version = 'v.20261201'
+const version = 'v20261202'
 const versionDialog = ref(false)
 const navigation = computed(() => navigationFor(user.value?.role))
 const activePath = computed(() => navigation.value.find(route => route.page === page.value)?.path)
@@ -199,6 +199,20 @@ async function changePassword() {
   } finally {
     busy.value = false
   }
+}
+
+function preloadHeaderPhotos() {
+  for (const route of navigation.value) {
+    const src = headerPhotos[route.path]
+    if (!src) continue
+    const img = new Image()
+    img.src = src
+  }
+}
+
+function onWorkspaceReady() {
+  finishWorkspaceLoad?.()
+  preloadHeaderPhotos()
 }
 
 function setPage(value) {
@@ -358,9 +372,10 @@ onUnmounted(() => {
           <button type="button" class="close-button" aria-label="关闭更新公告" @click="versionDialog = false">×</button>
         </div>
         <ul class="version-notes">
-          <li><strong>登录页与动画</strong>升级 2K 浅绿森林背景图，新增人物与小动物眨眼/耳动、树冠摇曳、飘叶、奔跑小兔、头顶云朵气泡及登录按钮流光动效；登录失败按具体原因提示。</li>
-          <li><strong>首页总览重排版</strong>新增团队年度综合饱和度主视觉卡与统计卡片，筛选栏改为单行；图表采用「左单列主图 + 右侧吸顶快捷目录与年度自动洞察」，折线图补齐 80%/100% 参考虚线与悬浮提示，空年份展示空态提示。</li>
-          <li><strong>工作台样式与配图</strong>侧栏更换自然绿植书桌背景图并优化选中态；各页头重绘 2K 超宽静物横幅并收紧高度；统一排序单选指向手势、去除点击外框并优化绿色主题滚动条。</li>
+          <li><strong>全局液态悬浮卡片</strong>全站指标卡、图表卡、洞察目录、表单/表格容器及弹窗与下拉浮层统一升级为浅色 macOS 液态悬浮风格。</li>
+          <li><strong>页面切换轻浮现特效</strong>导航切页新增三层联动过渡（侧栏选中胶囊渐变、页头静物图交叉淡入淡出、主体轻浮现淡入），并自动复位滚动条至顶部。</li>
+          <li><strong>按钮与导出进度优化</strong>全站可点击按钮统一悬停轻抬上浮与回位微交互，并优化年度 XLSX 导出进度条视觉样式。</li>
+          <li><strong>细节修复</strong>修复工时记录表头列筛选器弹窗的文字排版错位问题。</li>
         </ul>
         <div class="version-footer">
           <p>如果有优化建议或发现问题，欢迎告诉开发者。</p>
@@ -370,7 +385,9 @@ onUnmounted(() => {
     </aside>
     <section class="workspace-content">
       <header class="workspace-header" :data-page="activePath">
-        <img v-if="activePath" class="workspace-header-photo" :src="headerPhotos[activePath]" alt=""/>
+        <Transition name="header-photo">
+          <img v-if="activePath" :key="activePath" class="workspace-header-photo" :src="headerPhotos[activePath]" alt=""/>
+        </Transition>
         <div class="workspace-header-top">
           <span class="role-badge">{{ user.role === 'admin' ? '管理员' : '普通用户' }}</span>
           <button :disabled="busy || exportLocked" class="header-action" @click="logout">
@@ -379,39 +396,42 @@ onUnmounted(() => {
             返回首页
           </button>
         </div>
-        <div class="workspace-header-text">
-          <h1>{{ page }}</h1>
-          <p class="subtitle">{{ headerSubtitle }}</p>
-        </div>
+        <Transition name="header-text" mode="out-in">
+          <div :key="page" class="workspace-header-text">
+            <h1>{{ page }}</h1>
+            <p class="subtitle">{{ headerSubtitle }}</p>
+          </div>
+        </Transition>
       </header>
-      <div v-if="page === '账户管理'" class="form-page">
-        <form class="password-form" @submit.prevent="changePassword">
-          <h2 class="panel-title">修改登录密码</h2>
-          <p class="subtitle">修改自己的登录密码，修改后需要重新登录。</p>
-          <label for="current-password">当前密码</label><input id="current-password" v-model="currentPassword"
-                                                               type="password" autocomplete="current-password" required
-                                                               maxlength="128"/>
-          <label for="new-password">新密码</label><input id="new-password" v-model="newPassword" type="password"
-                                                         autocomplete="new-password" required minlength="6"
-                                                         maxlength="128"/>
-          <p class="field-help">6–128位字符</p>
-          <label for="confirm-password">确认新密码</label><input id="confirm-password" v-model="confirmPassword"
-                                                                 type="password" autocomplete="new-password" required
-                                                                 minlength="6" maxlength="128"/>
-          <button class="primary submit" :disabled="busy">{{ busy ? '正在保存…' : '保存新密码' }}</button>
-        </form>
-        <aside class="form-aside">
-          <h2>密码与会话</h2>
-          <ul>
-            <li>密码长度为 6–128 位字符。</li>
-            <li>修改成功后当前登录失效，需要使用新密码重新登录。</li>
-            <li>登录状态在北京时间次日零点失效。</li>
-            <li>忘记密码请联系管理员重置。</li>
-          </ul>
-        </aside>
-      </div>
-      <BusinessView v-show="page !== '账户管理'" :user="user" :page="page" @updated="user = $event"
-                    @expired="user = null" @export-state="exportLocked = $event" @ready="finishWorkspaceLoad?.()"/>
+      <BusinessView :user="user" :page="page" @updated="user = $event"
+                    @expired="user = null" @export-state="exportLocked = $event" @ready="onWorkspaceReady">
+        <template #account>
+          <form class="password-form" @submit.prevent="changePassword">
+            <h2 class="panel-title">修改登录密码</h2>
+            <p class="subtitle">修改自己的登录密码，修改后需要重新登录。</p>
+            <label for="current-password">当前密码</label><input id="current-password" v-model="currentPassword"
+                                                                 type="password" autocomplete="current-password" required
+                                                                 maxlength="128"/>
+            <label for="new-password">新密码</label><input id="new-password" v-model="newPassword" type="password"
+                                                           autocomplete="new-password" required minlength="6"
+                                                           maxlength="128"/>
+            <p class="field-help">6–128位字符</p>
+            <label for="confirm-password">确认新密码</label><input id="confirm-password" v-model="confirmPassword"
+                                                                   type="password" autocomplete="new-password" required
+                                                                   minlength="6" maxlength="128"/>
+            <button class="primary submit" :disabled="busy">{{ busy ? '正在保存…' : '保存新密码' }}</button>
+          </form>
+          <aside class="form-aside">
+            <h2>密码与会话</h2>
+            <ul>
+              <li>密码长度为 6–128 位字符。</li>
+              <li>修改成功后当前登录失效，需要使用新密码重新登录。</li>
+              <li>登录状态在北京时间次日零点失效。</li>
+              <li>忘记密码请联系管理员重置。</li>
+            </ul>
+          </aside>
+        </template>
+      </BusinessView>
     </section>
   </main>
 </template>
@@ -612,9 +632,53 @@ onUnmounted(() => {
   }
 }
 
+.header-photo-enter-active {
+  z-index: -2;
+  transition: opacity .26s cubic-bezier(.22, 1, .36, 1);
+  will-change: opacity;
+}
+
+.header-photo-leave-active {
+  z-index: -3;
+  transition: opacity .22s ease .06s;
+  will-change: opacity;
+}
+
+.header-photo-enter-from,
+.header-photo-leave-to {
+  opacity: 0;
+}
+
+.header-text-leave-active {
+  transition: opacity .08s ease-out;
+  will-change: opacity;
+}
+
+.header-text-leave-to {
+  opacity: 0;
+}
+
+.header-text-enter-active {
+  transition: opacity .18s cubic-bezier(.22, 1, .36, 1), transform .18s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform, opacity;
+}
+
+.header-text-enter-from {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .login-spinner, .login-wave img, .login-reaction {
     animation: none;
+  }
+  .header-photo-enter-active,
+  .header-photo-leave-active,
+  .header-text-leave-active,
+  .header-text-enter-active {
+    transition: none;
+    transform: none;
+    will-change: auto;
   }
 }
 </style>

@@ -190,6 +190,19 @@ iTime 是面向日常高频填报与年度管理查阅的桌面级 Web 工作台
 
 > 注意：**业务数据指标卡与统计图表卡不使用红黄绿窗口装饰点**，以免与页面内「高于 100% 红色 / 低于 80% 黄色 / 80%–100% 绿色」的饱和度核心图例产生视觉冲突。
 
+## Motion & Transitions
+
+工作台遵循**克制、利落、60fps 纯合成层**动效原则（仅动画 `opacity` 与 `transform`，严格遵守 `@media (prefers-reduced-motion: reduce)`）：
+
+1. **导航页切换（三层联动 · 轻浮现淡入）**：
+   - **侧边栏选中态**（`style.css` `.sidebar nav a::before`）：伪元素浅色毛玻璃胶囊以 `opacity` + `scale(.97 → 1)` 平滑过渡（`220ms cubic-bezier(.22, 1, .36, 1)`），默认态预留透明边框避免跳动。
+   - **页头静物横幅**（`App.vue` `.workspace-header`）：外框保持静止；背景 2K 静物图预加载后以重叠交叉淡入淡出切换（新图 `260ms` 淡入，旧图延迟 `60ms` 后 `220ms` 淡出，消除中点透底闪烁）；标题与副标题 `out-in` 切换（离场 `80ms`，入场 `translateY(6px) → 0` `180ms`）。
+   - **主体业务内容区**（`BusinessView.vue` `.page-fade-rise-*`）：全部顶级页面（含通过 `#account` 插槽纳入的「账户管理」）共用 `<Transition name="page-fade-rise" mode="out-in">`——旧页 `90ms ease-out` 淡出，新页 `190ms cubic-bezier(.22, 1, .36, 1)` 从 `translateY(8px)` 轻柔上浮淡入；仅在活跃过渡期挂载 `will-change`，常态绝不残留 `transform` 以保护首页总览 `.overview-aside` 的 `position: sticky`。
+   - **滚动条复位**：在 `<Transition @after-leave>`（旧页刚完全淡出瞬间）执行 `window.scrollTo(0, 0)`，确保新页始终从顶部平稳浮现。
+2. **弹窗与按钮微交互**：
+   - 模态弹窗（`ThemeDialog.vue`）：`180ms` `translateY(8px) scale(.985)` 淡入淡出。
+   - 可点击按钮：常态 `translateY(0)`，悬停轻抬 `translateY(-2px)` 并柔和扩大同色相底部阴影，离开或按下平滑回位（禁用态与纯图标关闭钮除外）。
+
 ## Do's and Don'ts
 
 - **Do** 使用带墨绿色相（`rgb(24 46 34 / ...)`）或对应语义色相的多层低透明度负扩散（`spread < 0`）阴影，营造干净空气感。

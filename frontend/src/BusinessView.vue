@@ -180,6 +180,7 @@ const personOptions = computed(() => users.value.filter(u => u.role !== "admin")
 const typeOptions = computed(() => [...new Set([...taskTypes.value,...(record.task_type ? [record.task_type] : [])])].map(t => ({value:t,label:t})))
 const sizeOptions = [10,20,30,40,50,100].map(n => ({value:n,label:n+'条'}))
 let generation = 0
+let lastStatsKey = ''
 async function run(action, success = '') {
   error.value = ''; notice.value = ''; busy.value = true
   try { await action(); if(success) notice.value = success }
@@ -227,10 +228,10 @@ async function load() {
       const includeInactive = statsFilters.showInactive
       const key = year+'-'+includeInactive
       const cached = statsCache.get(key)
-      if(cached) { stats.value = cached.data; if(Date.now()-cached.at < 30000) return }
-      else stats.value = null
+      if(cached) { stats.value = cached.data; lastStatsKey = key; if(Date.now()-cached.at < 30000) return }
+      else if(lastStatsKey !== key) { stats.value = null; lastStatsKey = '' }
       const data = await fetchStatistics(year, includeInactive)
-      if(current === generation) { stats.value = data; statsCache.set(key,{data,at:Date.now()}) }
+      if(current === generation) { stats.value = data; lastStatsKey = key; statsCache.set(key,{data,at:Date.now()}) }
       return
     }
     const query = filterParams()
@@ -249,7 +250,7 @@ async function load() {
   } catch(e) {
     if(current !== generation) return
     error.value = e.name === 'TimeoutError' ? '请求超时，请稍后重试' : e instanceof TypeError ? '无法连接后端服务' : e.message
-    rows.value = []; stats.value = null
+    rows.value = []; stats.value = null; lastStatsKey = ''
     if(e.status === 401) emit('expired')
   } finally { if(current === generation) busy.value = false }
 }
@@ -442,11 +443,18 @@ onMounted(async () => {
   await load()
   emit('ready')
 })
+function resetPageScroll() {
+  window.scrollTo(0, 0)
+}
 </script>
 
 <template>
-  <section class="business" :class="{ 'overview-page': page === '首页总览' }">
-    <div v-if="page === '个人信息'" class="form-page">
+  <section class="business">
+    <Transition name="page-fade-rise" mode="out-in" @after-leave="resetPageScroll">
+      <div v-if="page === '账户管理'" key="账户管理" class="form-page">
+        <slot name="account" />
+      </div>
+      <div v-else-if="page === '个人信息'" key="个人信息" class="form-page">
     <form class="profile-form" @submit.prevent="saveProfile">
       <h2 class="panel-title">基本信息</h2>
       <p class="subtitle">完善姓名与职位，便于工时统计。</p>
@@ -465,7 +473,8 @@ onMounted(async () => {
       </ul>
     </aside>
     </div>
-    <template v-else-if="page === '通用设置' && user.role === 'admin'">
+    <div v-else-if="page" :key="page" class="business-panel" :class="{ 'overview-page': page === '首页总览' }">
+    <template v-if="page === '通用设置' && user.role === 'admin'">
       <form class="settings-form" @submit.prevent="saveSettings"><h2>工时统计设置</h2><div class="form-grid"><label>标准日工时（小时/天）<input v-model.number="settings.standard_hours" type="number" min="0.1" max="24" step="0.1" required /></label><label>年度年假总额（天/人/年）<input v-model.number="settings.annual_leave_days" type="number" min="0" max="365" step="0.5" required /></label></div><button class="primary" :disabled="busy">保存设置</button></form>
       <h2 class="settings-heading">任务设置</h2>
       <p class="subtitle">删除任务会同时删除所有年份中关联的工时记录。</p>
@@ -576,7 +585,8 @@ onMounted(async () => {
         </div>
 
       </template>
-      <p v-else-if="!busy && !error" class="empty-row">该年度暂无可统计的工时记录</p>
+      <p v-else-if="busy" class="empty-row">正在加载统计数据…</p>
+      <p v-else-if="!error" class="empty-row">该年度暂无可统计的工时记录</p>
     </template>
     <div v-if="page === '工时记录' || page === '用户管理' || page === '通用设置'" class="pagination">
       <label class="page-size">每页<ThemeSelect v-model="pagination.pageSize" :options="sizeOptions" label="每页条数" /></label>
@@ -588,6 +598,8 @@ onMounted(async () => {
       </div>
       <form class="pagination-jump" @submit.prevent="goToPage(pagination.jump)"><label>跳至<input v-model.number="pagination.jump" type="number" min="1" :max="pageCount" required />页</label><button class="page-button" :disabled="busy">跳转</button></form>
     </div>
+    </div>
+    </Transition>
     <ThemeDialog :open="editor !== null || addingUser" labelledby="dialog-title" @close="!busy && (editor = null, addingUser = false)">
         <div class="toolbar"><h2 id="dialog-title">{{ addingUser ? '添加用户' : editor === 'new' ? '新增工时' : '编辑工时' }}</h2><button :disabled="busy" class="close-button" type="button" aria-label="关闭窗口" title="关闭" @click="editor = null; addingUser = false"><span aria-hidden="true">×</span></button></div>
         <form v-if="addingUser" @submit.prevent="addUser">
@@ -638,6 +650,10 @@ onMounted(async () => {
 
 <style scoped>
 .business {
+  min-width: 0;
+}
+
+.business-panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -645,8 +661,37 @@ onMounted(async () => {
 }
 
 /* 总览页沿用原有的块级流与元素外边距，不参与列表页的间隔 */
-.business.overview-page {
+.business-panel.overview-page {
   display: block;
+}
+
+/* ---------- 页面切换过渡（方案 A：轻浮现淡入） ---------- */
+.page-fade-rise-leave-active {
+  transition: opacity .09s ease-out;
+  will-change: opacity;
+}
+
+.page-fade-rise-leave-to {
+  opacity: 0;
+}
+
+.page-fade-rise-enter-active {
+  transition: opacity .19s cubic-bezier(.22, 1, .36, 1), transform .19s cubic-bezier(.22, 1, .36, 1);
+  will-change: transform, opacity;
+}
+
+.page-fade-rise-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-fade-rise-leave-active,
+  .page-fade-rise-enter-active {
+    transition: none;
+    transform: none;
+    will-change: auto;
+  }
 }
 
 .page-note {
